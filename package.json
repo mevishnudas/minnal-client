@@ -1,0 +1,120 @@
+{
+  "name": "minnal-client",
+  "displayName": "Minnal Client",
+  "description": "A fast, free, fully local REST API client for VS Code.",
+  "version": "0.1.0",
+  "publisher": "minnal",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Testing",
+    "Other"
+  ],
+  "keywords": [
+    "rest",
+    "api",
+    "http",
+    "client",
+    "postman",
+    "thunder client"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "minnal",
+          "title": "Minnal Client",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "minnal": [
+        {
+          "type": "webview",
+          "id": "minnal.sidebar",
+          "name": "Minnal Client"
+        }
+      ]
+    },
+    "commands": [
+      { "command": "minnal.newRequest", "title": "Minnal: New Request", "icon": "$(add)" },
+      { "command": "minnal.newCollection", "title": "Minnal: New Collection", "icon": "$(new-folder)" },
+      { "command": "minnal.switchEnvironment", "title": "Minnal: Switch Environment", "icon": "$(symbol-variable)" },
+      { "command": "minnal.clearHistory", "title": "Minnal: Clear History", "icon": "$(clear-all)" },
+      { "command": "minnal.ctx.newRequest", "title": "New Request" },
+      { "command": "minnal.ctx.newFolder", "title": "New Folder" },
+      { "command": "minnal.ctx.environments", "title": "Environments…" },
+      { "command": "minnal.ctx.switchEnvironment", "title": "Switch Environment…" },
+      { "command": "minnal.ctx.rename", "title": "Rename" },
+      { "command": "minnal.ctx.delete", "title": "Delete" },
+      { "command": "minnal.ctx.openRequest", "title": "Open" },
+      { "command": "minnal.ctx.deleteRequest", "title": "Delete Request" }
+    ],
+    "menus": {
+      "commandPalette": [
+        { "command": "minnal.ctx.newRequest", "when": "false" },
+        { "command": "minnal.ctx.newFolder", "when": "false" },
+        { "command": "minnal.ctx.environments", "when": "false" },
+        { "command": "minnal.ctx.switchEnvironment", "when": "false" },
+        { "command": "minnal.ctx.rename", "when": "false" },
+        { "command": "minnal.ctx.delete", "when": "false" },
+        { "command": "minnal.ctx.openRequest", "when": "false" },
+        { "command": "minnal.ctx.deleteRequest", "when": "false" }
+      ],
+      "webview/context": [
+        { "command": "minnal.ctx.newRequest", "when": "webviewId == 'minnal.sidebar' && (webviewSection == 'collection' || webviewSection == 'folder')", "group": "1_create@1" },
+        { "command": "minnal.ctx.newFolder", "when": "webviewId == 'minnal.sidebar' && (webviewSection == 'collection' || webviewSection == 'folder')", "group": "1_create@2" },
+        { "command": "minnal.ctx.environments", "when": "webviewId == 'minnal.sidebar' && webviewSection == 'collection'", "group": "2_env@1" },
+        { "command": "minnal.ctx.switchEnvironment", "when": "webviewId == 'minnal.sidebar' && webviewSection == 'collection'", "group": "2_env@2" },
+        { "command": "minnal.ctx.rename", "when": "webviewId == 'minnal.sidebar' && (webviewSection == 'collection' || webviewSection == 'folder')", "group": "3_edit@1" },
+        { "command": "minnal.ctx.delete", "when": "webviewId == 'minnal.sidebar' && (webviewSection == 'collection' || webviewSection == 'folder')", "group": "3_edit@2" },
+        { "command": "minnal.ctx.openRequest", "when": "webviewId == 'minnal.sidebar' && webviewSection == 'request'", "group": "1_open@1" },
+        { "command": "minnal.ctx.deleteRequest", "when": "webviewId == 'minnal.sidebar' && webviewSection == 'request'", "group": "3_edit@1" }
+      ],
+      "view/title": [
+        { "command": "minnal.newRequest", "when": "view == minnal.sidebar", "group": "navigation@1" },
+        { "command": "minnal.newCollection", "when": "view == minnal.sidebar", "group": "navigation@2" },
+        { "command": "minnal.switchEnvironment", "when": "view == minnal.sidebar", "group": "navigation@3" },
+        { "command": "minnal.clearHistory", "when": "view == minnal.sidebar", "group": "overflow@1" }
+      ]
+    },
+    "keybindings": [
+      { "command": "minnal.newRequest", "key": "ctrl+alt+n", "mac": "cmd+alt+n" }
+    ],
+    "configuration": {
+      "title": "Minnal Client",
+      "properties": {
+        "minnal.requestTimeout": {
+          "type": "number",
+          "default": 30000,
+          "description": "Request timeout in milliseconds."
+        },
+        "minnal.followRedirects": {
+          "type": "boolean",
+          "default": true,
+          "description": "Follow HTTP redirects automatically."
+        },
+        "minnal.historyLimit": {
+          "type": "number",
+          "default": 200,
+          "description": "Maximum number of requests kept in Activity history."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.0.0",
+    "typescript": "^5.4.0"
+  }
+}

@@ -1,0 +1,206 @@
+body { display: flex; flex-direction: column; }
+
+.topbar {
+  display: flex;
+  gap: 6px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--vscode-panel-border);
+  flex: none;
+}
+.method-select { font-weight: 700; width: 105px; flex: none; }
+.url-input { flex: 1; min-width: 0; font-family: var(--vscode-editor-font-family); }
+.topbar button { min-width: 70px; }
+#send.cancel { background: var(--vscode-errorForeground); color: #fff; }
+
+/* two-pane layout: request left, response right (stacks on narrow editors) */
+.main { flex: 1; display: flex; min-height: 0; }
+.pane { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.pane-body { flex: 1; overflow: auto; padding: 10px 12px; }
+.gutter { flex: 0 0 5px; background: var(--vscode-panel-border); cursor: col-resize; opacity: 0.5; }
+.gutter:hover, .gutter.drag { opacity: 1; background: var(--vscode-focusBorder); }
+
+@media (max-width: 820px) {
+  .main { flex-direction: column; }
+  .gutter { cursor: row-resize; }
+}
+
+.tabpanel { display: none; }
+.tabpanel.active { display: block; }
+
+.section-title { font-weight: 600; margin-bottom: 8px; }
+.subtitle { font-weight: 600; margin: 14px 0 6px; color: var(--vscode-descriptionForeground); text-transform: uppercase; font-size: 0.85em; letter-spacing: 0.04em; }
+#form-text-box .subtitle { margin-top: 2px; }
+.row-actions { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; min-height: 26px; }
+/* body type: pill-style options (the real radio inputs stay in the DOM, hidden, for keyboard and logic) */
+.radios { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.radios label { position: relative; display: inline-flex; cursor: pointer; }
+.radios input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.radios span {
+  padding: 3px 12px;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 999px;
+  color: var(--vscode-descriptionForeground);
+  line-height: 1.5;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.radios label:hover span { background: var(--vscode-list-hoverBackground); color: var(--vscode-foreground); }
+.radios input:checked + span {
+  background: var(--vscode-button-background);
+  border-color: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+}
+.radios input:focus-visible + span { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+.fields { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; max-width: 460px; }
+.fields label { display: flex; flex-direction: column; gap: 3px; color: var(--vscode-descriptionForeground); }
+.fields input, .fields select { width: 100%; }
+
+/* response toolbar: icon buttons on the right, only shown once a response is there */
+/* lives in the tab bar, pushed to the right edge, so it takes no extra row */
+.res-actions { display: flex; align-items: center; gap: 2px; margin-left: auto; align-self: center; }
+.res-actions[hidden], .icon-btn[hidden] { display: none; }
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--vscode-descriptionForeground);
+}
+.icon-btn:hover { background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.25)); color: var(--vscode-foreground); }
+.icon-btn.on {
+  background: var(--vscode-inputOption-activeBackground, rgba(0, 127, 212, 0.35));
+  border-color: var(--vscode-inputOption-activeBorder, transparent);
+  color: var(--vscode-inputOption-activeForeground, var(--vscode-foreground));
+}
+.icon-btn:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+/* inside the tab bar, ".tabs button" (wide padding, underline) would squash these; this is more specific and wins */
+.tabs .icon-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+.tabs .icon-btn:hover { color: var(--vscode-foreground); }
+.tabs .icon-btn.on { border-color: var(--vscode-inputOption-activeBorder, transparent); color: var(--vscode-inputOption-activeForeground, var(--vscode-foreground)); }
+.icon-btn svg { display: block; flex: none; }
+
+/* one compact line above the body: Content-Type hint on the left, Format on the right */
+.body-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 24px; margin: 0 0 6px; }
+.body-head .hint { margin: 0; flex: 1; min-width: 0; }
+.fmt-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.hint { color: var(--vscode-descriptionForeground); font-size: 0.92em; margin: 6px 0 10px; line-height: 1.5; }
+.hint code { background: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, 0.2)); padding: 0 4px; border-radius: 3px; }
+.binary-box { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; max-width: 520px; }
+.binary-box input { flex: 1; min-width: 0; cursor: pointer; }
+
+/* text size of the body editor (input) and the response body (output); change it here */
+:root { --code-size: 15px; }
+
+/* body editor: a transparent textarea on top of a coloured copy of the same text */
+.code-editor {
+  position: relative;
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+  border-radius: 3px;
+}
+.code-editor:focus-within { border-color: var(--vscode-focusBorder); }
+.code-editor pre,
+.code-editor textarea {
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 0;
+  font-family: var(--vscode-editor-font-family);
+  font-size: var(--code-size);
+  line-height: 1.5;
+  tab-size: 2;
+  white-space: pre;
+  letter-spacing: normal;
+}
+.code-editor pre {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--vscode-input-foreground);
+}
+.code-editor textarea {
+  position: relative;
+  display: block;
+  min-height: 260px;
+  resize: vertical;
+  overflow: auto;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--vscode-editorCursor-foreground, var(--vscode-input-foreground));
+  outline: none;
+}
+.code-editor.plain pre { display: none; }
+.code-editor.plain textarea { color: var(--vscode-input-foreground); }
+
+/* response */
+.statusbar {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  padding: 8px 12px;
+  flex: none;
+  color: var(--vscode-descriptionForeground);
+}
+.statusbar b { color: var(--vscode-foreground); }
+.badge { padding: 1px 8px; border-radius: 3px; }
+.badge.s2 { background: rgba(76, 175, 125, 0.2); color: var(--m-get); }
+.badge.s3 { background: rgba(74, 158, 237, 0.2); color: var(--m-put); }
+.badge.s4 { background: rgba(232, 168, 56, 0.2); color: var(--m-post); }
+.badge.s5, .badge.err { background: rgba(224, 82, 77, 0.2); color: var(--m-delete); }
+
+pre.code {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-family: var(--vscode-editor-font-family);
+  font-size: var(--code-size);
+  line-height: 1.5;
+}
+img.preview { max-width: 100%; }
+
+table.grid { width: 100%; border-collapse: collapse; }
+table.grid td, table.grid th { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--vscode-panel-border); vertical-align: top; word-break: break-all; }
+table.grid th { color: var(--vscode-descriptionForeground); font-weight: 600; }
+table.grid td:first-child { white-space: nowrap; font-weight: 600; }
+
+/* tests */
+.testrow { display: flex; gap: 6px; margin-bottom: 6px; align-items: center; flex-wrap: wrap; }
+.testrow input[type="text"] { flex: 1; min-width: 90px; }
+.result { padding: 5px 4px; display: flex; gap: 8px; }
+.result .ok { color: var(--vscode-testing-iconPassed, var(--m-get)); }
+.result .bad { color: var(--vscode-testing-iconFailed, var(--m-delete)); }
+
+#toast {
+  position: fixed;
+  bottom: 14px;
+  right: 14px;
+  background: var(--vscode-notifications-background, #252526);
+  color: var(--vscode-notifications-foreground, #ccc);
+  border: 1px solid var(--vscode-panel-border);
+  padding: 6px 12px;
+  border-radius: 3px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+#toast.show { opacity: 1; }

@@ -1,0 +1,128 @@
+:root {
+  --m-get: #4caf7d;
+  --m-post: #e8a838;
+  --m-put: #4a9eed;
+  --m-patch: #a678e0;
+  --m-delete: #e0524d;
+  --m-other: #8a8f98;
+}
+
+/* JSON colours: dark palette by default, light palette on light themes */
+:root {
+  --j-key: #9cdcfe;
+  --j-str: #ce9178;
+  --j-num: #b5cea8;
+  --j-lit: #569cd6;
+  --j-var: #dcdcaa;
+}
+body.vscode-light, body.vscode-high-contrast-light {
+  --j-key: #0451a5;
+  --j-str: #a31515;
+  --j-num: #098658;
+  --j-lit: #0000ff;
+  --j-var: #795e26;
+}
+.j-key { color: var(--j-key); }
+.j-str { color: var(--j-str); }
+.j-num { color: var(--j-num); }
+.j-lit { color: var(--j-lit); }
+.j-var { color: var(--j-var); font-weight: 600; }
+
+* { box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+}
+
+input[type="text"], input:not([type]), select, textarea {
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+  border-radius: 3px;
+  padding: 5px 8px;
+  font-family: inherit;
+  font-size: inherit;
+  outline: none;
+}
+input:focus, select:focus, textarea:focus { border-color: var(--vscode-focusBorder); }
+input::placeholder, textarea::placeholder { color: var(--vscode-input-placeholderForeground); }
+
+button {
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+  border: none;
+  border-radius: 3px;
+  padding: 5px 14px;
+}
+button.primary { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+button.primary:hover { background: var(--vscode-button-hoverBackground); }
+button.secondary { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
+button.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
+button.small { padding: 3px 10px; }
+button.link { background: none; color: var(--vscode-textLink-foreground); padding: 2px 6px; }
+button.link:hover { text-decoration: underline; }
+button.icon { background: none; color: var(--vscode-descriptionForeground); padding: 0 6px; font-size: 15px; line-height: 1.2; }
+button.icon:hover { color: var(--vscode-errorForeground); }
+
+.muted { color: var(--vscode-descriptionForeground); font-weight: normal; }
+.placeholder { color: var(--vscode-descriptionForeground); padding: 24px 8px; text-align: center; line-height: 1.7; }
+.error { color: var(--vscode-errorForeground); padding: 12px 4px; white-space: pre-wrap; }
+
+/* tabs */
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--vscode-panel-border); padding: 0 8px; flex: none; }
+.tabs button {
+  background: none;
+  color: var(--vscode-descriptionForeground);
+  border-radius: 0;
+  padding: 7px 12px;
+  border-bottom: 2px solid transparent;
+}
+.tabs button:hover { color: var(--vscode-foreground); }
+.tabs button.active { color: var(--vscode-foreground); border-bottom-color: var(--vscode-focusBorder); }
+
+/* method badges / colours */
+.GET { color: var(--m-get); }
+.POST { color: var(--m-post); }
+.PUT { color: var(--m-put); }
+.PATCH { color: var(--m-patch); }
+.DELETE { color: var(--m-delete); }
+.HEAD, .OPTIONS { color: var(--m-other); }
+
+/* autocomplete dropdown (see attachSuggest in common.js) */
+.suggest {
+  position: fixed;
+  z-index: 1000;
+  overflow-y: auto;
+  background: var(--vscode-editorSuggestWidget-background, var(--vscode-editor-background));
+  color: var(--vscode-editorSuggestWidget-foreground, var(--vscode-foreground));
+  border: 1px solid var(--vscode-editorSuggestWidget-border, var(--vscode-panel-border));
+  border-radius: 3px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+.suggest div { padding: 4px 10px; cursor: pointer; white-space: nowrap; }
+.suggest div:hover { background: var(--vscode-list-hoverBackground); }
+.suggest div.active {
+  background: var(--vscode-editorSuggestWidget-selectedBackground, var(--vscode-list-activeSelectionBackground));
+  color: var(--vscode-list-activeSelectionForeground, inherit);
+}
+
+/* key/value table */
+.kv { display: flex; flex-direction: column; gap: 4px; }
+.kvrow { display: flex; align-items: center; gap: 6px; }
+.kvrow > input[type="text"] { flex: 1; min-width: 0; }
+.kvrow .valuebox { flex: 1; min-width: 0; display: flex; gap: 4px; }
+.kvrow .valuebox input[type="text"] { flex: 1; min-width: 0; }
+.kvrow .valuebox input[readonly] { cursor: pointer; }
+.kvrow .kvtype { flex: none; width: 74px; padding: 5px 4px; }
+.kvrow input[type="checkbox"] { flex: none; margin: 0 2px; }
+.kvrow .del { flex: none; }

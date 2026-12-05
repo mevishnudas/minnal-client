@@ -1,0 +1,585 @@
+(function () {
+  var vscode = acquireVsCodeApi();
+  var $ = function (id) { return document.getElementById(id); };
+
+  var TEST_TYPES = { status: 'Status code', time: 'Response time (ms)', header: 'Header', body: 'Body', json: 'JSON path' };
+  var OPS = { equals: 'equals', contains: 'contains', lt: 'less than', gt: 'greater than', exists: 'exists' };
+
+  var req = null;
+  var loading = false;
+  var lastRes = null;
+
+  // ------------------------------------------------------------ tabs
+  var resTab = 'response'; // which response tab is open; Pretty / Copy only apply to "Response"
+
+  function selectTab(group, tab) {
+    if (group === 'res') { resTab = tab; updateResActions(); }
+    document.querySelectorAll('nav.tabs[data-group="' + group + '"] button').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.tab === tab);
+    });
+    document.querySelectorAll('.tabpanel[data-group="' + group + '"]').forEach(function (p) {
+      p.classList.toggle('active', p.dataset.tab === tab);
+    });
+  }
+  document.querySelectorAll('nav.tabs[data-group]').forEach(function (nav) {
+    nav.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-tab]');
+      if (b) { selectTab(nav.dataset.group, b.dataset.tab); }
+    });
+  });
+
+  // ------------------------------------------------------------ resizable split
+  (function () {
+    var gutter = $('gutter'), main = $('main'), reqPane = $('req-pane');
+    var dragging = false;
+    gutter.addEventListener('mousedown', function (e) { dragging = true; gutter.classList.add('drag'); e.preventDefault(); });
+    window.addEventListener('mouseup', function () { dragging = false; gutter.classList.remove('drag'); });
+    window.addEventListener('mousemove', function (e) {
+      if (!dragging) { return; }
+      var rect = main.getBoundingClientRect();
+      var vertical = getComputedStyle(main).flexDirection === 'column';
+      var pct = vertical ? ((e.clientY - rect.top) / rect.height) * 100 : ((e.clientX - rect.left) / rect.width) * 100;
+      pct = Math.min(80, Math.max(20, pct));
+      reqPane.style.flex = '0 0 ' + pct + '%';
+    });
+  })();
+
+  // ------------------------------------------------------------ helpers
+  function toast(text) {
+    var t = $('toast');
+    t.textContent = text;
+    t.classList.add('show');
+    setTimeout(function () { t.classList.remove('show'); }, 1500);
+  }
+
+  function colorMethod() {
+    var m = $('method');
+    m.className = 'method-select ' + m.value;
+  }
+
+  function normalize(r) {
+    r.params = r.params || [];
+    r.headers = r.headers || [];
+    r.tests = r.tests || [];
+    r.body = r.body || { mode: 'none', raw: '', form: [] };
+    r.body.form = r.body.form || [];
+    r.body.binaryPath = r.body.binaryPath || '';
+    r.auth = r.auth || { type: 'none' };
+    ['username', 'password', 'token', 'keyName', 'keyValue'].forEach(function (k) { r.auth[k] = r.auth[k] || ''; });
+    r.auth.keyIn = r.auth.keyIn || 'header';
+    return r;
+  }
+
+  function collect() {
+    return Object.assign({}, req, {
+      url: $('url').value,
+      params: cleanRows(req.params),
+      headers: cleanRows(req.headers),
+      body: Object.assign({}, req.body, { form: cleanRows(req.body.form) })
+    });
+  }
+
+  function bytes(n) {
+    if (n < 1024) { return n + ' B'; }
+    if (n < 1048576) { return (n / 1024).toFixed(1) + ' KB'; }
+    return (n / 1048576).toFixed(2) + ' MB';
+  }
+
+  // ------------------------------------------------------------ URL <-> query params
+  function rebuildUrl() {
+    var url = $('url').value;
+    var idx = url.indexOf('?');
+    var base = idx < 0 ? url : url.slice(0, idx);
+    var qs = req.params
+      .filter(function (p) { return p.enabled && p.key; })
+      .map(function (p) { return p.key + '=' + p.value; })
+      .join('&');
+    $('url').value = base + (qs ? '?' + qs : '');
+    req.url = $('url').value;
+  }
+
+  function syncFromUrl() {
+    var url = $('url').value;
+    var idx = url.indexOf('?');
+    var disabled = req.params.filter(function (p) { return !p.enabled && p.key; });
+    var enabled = idx < 0 ? [] : url.slice(idx + 1).split('&').filter(Boolean).map(function (s) {
+      var i = s.indexOf('=');
+      return i < 0 ? { key: s, value: '', enabled: true } : { key: s.slice(0, i), value: s.slice(i + 1), enabled: true };
+    });
+    req.params = enabled.concat(disabled);
+    kvTable($('params'), req.params, rebuildUrl, { key: 'Parameter', value: 'Value' });
+  }
+
+  // ------------------------------------------------------------ auth
+  function field(label, value, onInput, type) {
+    var wrap = document.createElement('label');
+    wrap.textContent = label;
+    var inp = document.createElement('input');
+    inp.type = type || 'text';
+    inp.spellcheck = false;
+    inp.value = value;
+    inp.addEventListener('input', function () { onInput(inp.value); });
+    wrap.appendChild(inp);
+    return wrap;
+  }
+
+  function renderAuth() {
+    var a = req.auth;
+    $('auth-type').value = a.type;
+    var box = $('auth-fields');
+    box.innerHTML = '';
+    if (a.type === 'basic') {
+      box.appendChild(field('Username', a.username, function (v) { a.username = v; }));
+      box.appendChild(field('Password', a.password, function (v) { a.password = v; }, 'password'));
+    } else if (a.type === 'bearer') {
+      box.appendChild(field('Token', a.token, function (v) { a.token = v; }));
+    } else if (a.type === 'apikey') {
+      box.appendChild(field('Key', a.keyName, function (v) { a.keyName = v; }));
+      box.appendChild(field('Value', a.keyValue, function (v) { a.keyValue = v; }));
+      var wrap = document.createElement('label');
+      wrap.textContent = 'Add to';
+      var sel = document.createElement('select');
+      sel.innerHTML = '<option value="header">Header</option><option value="query">Query Params</option>';
+      sel.value = a.keyIn;
+      sel.addEventListener('change', function () { a.keyIn = sel.value; });
+      wrap.appendChild(sel);
+      box.appendChild(wrap);
+    }
+  }
+  $('auth-type').addEventListener('change', function () { req.auth.type = $('auth-type').value; renderAuth(); });
+
+  // ------------------------------------------------------------ header autocomplete
+  var HEADER_VALUES = {
+    'Accept': ['application/json', '*/*', 'text/html', 'application/xml', 'text/plain', 'image/*'],
+    'Accept-Charset': ['utf-8'],
+    'Accept-Encoding': ['gzip, deflate, br', 'gzip', 'identity'],
+    'Accept-Language': ['en-US,en;q=0.9', 'en-US', 'en-GB'],
+    'Authorization': ['Bearer ', 'Basic '],
+    'Cache-Control': ['no-cache', 'no-store', 'max-age=0', 'max-age=3600'],
+    'Connection': ['keep-alive', 'close'],
+    'Content-Type': ['application/json', 'application/xml', 'text/plain', 'text/html', 'application/x-www-form-urlencoded',
+      'multipart/form-data', 'application/octet-stream', 'application/graphql', 'application/pdf'],
+    'Cookie': [],
+    'DNT': ['1'],
+    'If-Modified-Since': [],
+    'If-None-Match': [],
+    'Origin': [],
+    'Pragma': ['no-cache'],
+    'Range': ['bytes=0-'],
+    'Referer': [],
+    'User-Agent': ['MinnalClient/0.1', 'Mozilla/5.0'],
+    'X-API-Key': [],
+    'X-Correlation-ID': [],
+    'X-Forwarded-For': [],
+    'X-Requested-With': ['XMLHttpRequest']
+  };
+  var HEADER_BY_LOWER = {}; // lower-cased header name -> its suggested values
+  Object.keys(HEADER_VALUES).forEach(function (name) { HEADER_BY_LOWER[name.toLowerCase()] = HEADER_VALUES[name]; });
+
+  // suggestions are drawn by attachSuggest() in common.js, directly under the input
+  var headerTableOptions = {
+    key: 'Header',
+    value: 'Value',
+    keyItems: Object.keys(HEADER_VALUES),
+    valueItems: function (key) { return HEADER_BY_LOWER[String(key).trim().toLowerCase()]; }
+  };
+
+  // ------------------------------------------------------------ body
+  var CT_AUTO = {
+    json: 'application/json',
+    xml: 'application/xml',
+    text: 'text/plain',
+    urlencoded: 'application/x-www-form-urlencoded',
+    form: 'multipart/form-data (the boundary is added for you)',
+    binary: 'guessed from the file extension, otherwise application/octet-stream'
+  };
+
+  /** Tells the user which Content-Type will be sent for the chosen body type. */
+  function renderCtHint() {
+    var el = $('ct-hint');
+    var mode = req.body.mode;
+    var auto = CT_AUTO[mode];
+    if (!auto) { el.textContent = ''; return; }
+    var custom = req.headers.filter(function (h) { return h.enabled && h.value && h.key.trim().toLowerCase() === 'content-type'; })[0];
+    if (custom && mode === 'form') {
+      el.innerHTML = 'Content-Type is always <code>multipart/form-data</code> for Form, so your Content-Type header is ignored.';
+    } else if (custom) {
+      el.innerHTML = 'Using your Content-Type header: <code>' + esc(custom.value) + '</code>';
+    } else {
+      el.innerHTML = 'Content-Type is set automatically: <code>' + esc(auto) + '</code>';
+    }
+  }
+
+  var binSize;
+  function renderBinary() {
+    var p = req.body.binaryPath || '';
+    $('bin-name').value = baseName(p);
+    $('bin-name').title = p;
+    $('bin-clear').style.display = p ? '' : 'none';
+    $('bin-info').textContent = p
+      ? (binSize !== undefined ? bytes(binSize) + ' — sent as the entire request body.' : 'Sent as the entire request body.')
+      : 'The chosen file is sent as the entire request body.';
+  }
+
+  function renderBody() {
+    var mode = req.body.mode;
+    document.querySelectorAll('input[name="bmode"]').forEach(function (r) { r.checked = r.value === mode; });
+    $('body-none').style.display = mode === 'none' ? '' : 'none';
+    $('body-rawbox').style.display = mode === 'json' || mode === 'xml' || mode === 'text' ? '' : 'none';
+    $('fmt-json').style.display = mode === 'json' || mode === 'xml' ? '' : 'none';
+    $('body-binary').style.display = mode === 'binary' ? '' : 'none';
+    $('body-form').style.display = mode === 'form' || mode === 'urlencoded' ? '' : 'none';
+    $('body-raw').value = req.body.raw;
+    refreshEditor();
+    $('fmt-msg').textContent = '';
+    $('form-files-box').style.display = mode === 'form' ? '' : 'none';
+    if (mode === 'form' || mode === 'urlencoded') {
+      renderFormTables();
+    }
+    if (mode === 'binary') { renderBinary(); }
+    renderCtHint();
+  }
+
+  /** Re-indents XML; returns null if it is not well-formed. */
+  function formatXml(xml) {
+    var doc = new DOMParser().parseFromString(xml, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) { return null; }
+    var lines = xml.replace(/>\s+</g, '><').trim().replace(/(>)(<)(\/*)/g, '$1\n$2$3').split('\n');
+    var pad = 0;
+    return lines.map(function (node) {
+      var indent = 0;
+      if (/.+<\/\w[^>]*>$/.test(node)) { indent = 0; }
+      else if (/^<\/\w/.test(node)) { pad = Math.max(0, pad - 1); }
+      else if (/^<\w[^>]*[^\/]>.*$/.test(node)) { indent = 1; }
+      var line = '  '.repeat(pad) + node;
+      pad += indent;
+      return line;
+    }).join('\n');
+  }
+
+  // Form body = text fields on top, files below. Both live in req.body.form (files have type "file").
+  function renderFormTables() {
+    var texts = req.body.form.filter(function (r) { return r.type !== 'file'; });
+    var files = req.body.form.filter(function (r) { return r.type === 'file'; });
+    function sync() { req.body.form = texts.concat(files); }
+    kvTable($('form-text'), texts, sync, { key: 'Field', value: 'Value' });
+    kvTable($('form-files'), files, sync, { key: 'File field', value: '', files: true, fileOnly: true, pickFile: pickFile });
+    sync();
+  }
+
+  // file picker: the extension host opens the native dialog and sends the path back
+  var picks = {};
+  var pickSeq = 0;
+  function pickFile(cb) {
+    var id = ++pickSeq;
+    picks[id] = cb;
+    vscode.postMessage({ type: 'pickFile', id: id });
+  }
+  $('body-modes').addEventListener('change', function (e) {
+    if (e.target.name === 'bmode') { req.body.mode = e.target.value; renderBody(); }
+  });
+  // JSON bodies are coloured live: the textarea is transparent and a coloured copy sits behind it
+  function syncEditorScroll() {
+    var hl = $('body-hl');
+    hl.scrollTop = $('body-raw').scrollTop;
+    hl.scrollLeft = $('body-raw').scrollLeft;
+  }
+  function refreshEditor() {
+    var json = req.body.mode === 'json';
+    $('body-editor').classList.toggle('plain', !json);
+    if (!json) { return; }
+    var text = $('body-raw').value;
+    // a trailing newline needs one more character, or the coloured copy is one line shorter
+    $('body-hl').innerHTML = (text.length < 300000 ? highlightJson(text) : esc(text)) + (text.slice(-1) === '\n' ? ' ' : '');
+    syncEditorScroll();
+  }
+  $('body-raw').addEventListener('scroll', syncEditorScroll);
+  $('body-raw').addEventListener('input', function () { req.body.raw = $('body-raw').value; refreshEditor(); });
+  $('fmt-json').addEventListener('click', function () {
+    var xml = req.body.mode === 'xml';
+    var out = null;
+    if (xml) {
+      out = formatXml($('body-raw').value);
+    } else {
+      try { out = JSON.stringify(JSON.parse($('body-raw').value), null, 2); } catch (e) { out = null; }
+    }
+    if (out === null) {
+      $('fmt-msg').textContent = xml ? 'Invalid XML' : 'Invalid JSON';
+      return;
+    }
+    req.body.raw = out;
+    $('body-raw').value = out;
+    refreshEditor();
+    $('fmt-msg').textContent = '';
+  });
+
+  // binary body: pick one file whose bytes are the whole request body
+  function chooseBinary() {
+    pickFile(function (p, size) {
+      req.body.binaryPath = p;
+      binSize = size;
+      renderBinary();
+    });
+  }
+  $('bin-choose').addEventListener('click', chooseBinary);
+  $('bin-name').addEventListener('click', chooseBinary);
+  $('bin-clear').addEventListener('click', function () {
+    req.body.binaryPath = '';
+    binSize = undefined;
+    renderBinary();
+  });
+
+  // ------------------------------------------------------------ tests
+  function optionList(map, selected) {
+    return Object.keys(map).map(function (k) {
+      return '<option value="' + k + '"' + (k === selected ? ' selected' : '') + '>' + esc(map[k]) + '</option>';
+    }).join('');
+  }
+
+  function renderTests() {
+    var box = $('tests');
+    box.innerHTML = '';
+    req.tests.forEach(function (t, i) {
+      var row = document.createElement('div');
+      row.className = 'testrow';
+      row.innerHTML =
+        '<select class="t-type">' + optionList(TEST_TYPES, t.type) + '</select>' +
+        '<input type="text" class="t-target" placeholder="' + (t.type === 'json' ? 'data.items[0].id' : 'Header name') + '" value="' + escAttr(t.target) + '">' +
+        '<select class="t-op">' + optionList(OPS, t.op) + '</select>' +
+        '<input type="text" class="t-exp" placeholder="Expected" value="' + escAttr(t.expected) + '">' +
+        '<button class="icon" title="Remove">\u00d7</button>';
+      var target = row.querySelector('.t-target');
+      var exp = row.querySelector('.t-exp');
+      target.style.display = t.type === 'header' || t.type === 'json' ? '' : 'none';
+      exp.style.display = t.op === 'exists' ? 'none' : '';
+      row.querySelector('.t-type').addEventListener('change', function (e) { t.type = e.target.value; renderTests(); });
+      row.querySelector('.t-op').addEventListener('change', function (e) { t.op = e.target.value; renderTests(); });
+      target.addEventListener('input', function () { t.target = target.value; });
+      exp.addEventListener('input', function () { t.expected = exp.value; });
+      row.querySelector('button').addEventListener('click', function () { req.tests.splice(i, 1); renderTests(); });
+      box.appendChild(row);
+    });
+    if (!req.tests.length) {
+      box.innerHTML = '<div class="muted" style="margin-bottom:8px">No tests yet.</div>';
+    }
+  }
+  $('add-test').addEventListener('click', function () {
+    req.tests.push({ id: String(Date.now()) + Math.random().toString(16).slice(2, 6), type: 'status', target: '', op: 'equals', expected: '200' });
+    renderTests();
+  });
+
+  // ------------------------------------------------------------ render request
+  function renderAll() {
+    $('method').value = req.method;
+    colorMethod();
+    $('url').value = req.url;
+    var hasQuery = req.url.indexOf('?') >= 0;
+    if (hasQuery) { syncFromUrl(); } else { kvTable($('params'), req.params, rebuildUrl, { key: 'Parameter', value: 'Value' }); }
+    kvTable($('headers'), req.headers, renderCtHint, headerTableOptions);
+    renderAuth();
+    renderBody();
+    renderTests();
+  }
+
+  // ------------------------------------------------------------ top bar
+  // keep the editor tab's title and coloured icon in step with the method and URL
+  var metaTimer = null;
+  function sendMeta() {
+    clearTimeout(metaTimer);
+    metaTimer = setTimeout(function () {
+      vscode.postMessage({ type: 'meta', method: req.method, url: $('url').value, name: req.name || '' });
+    }, 300);
+  }
+
+  $('method').addEventListener('change', function () { req.method = $('method').value; colorMethod(); sendMeta(); });
+  $('url').addEventListener('input', function () { req.url = $('url').value; syncFromUrl(); sendMeta(); });
+
+  function fmtTime(ms) {
+    return ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toFixed(2) + ' s';
+  }
+
+  // live timer: counts up from the moment Send is clicked until the response arrives
+  var timerId = null;
+  function startTimer() {
+    stopTimer();
+    var t0 = performance.now();
+    $('st-time').textContent = '0 ms';
+    timerId = setInterval(function () { $('st-time').textContent = fmtTime(performance.now() - t0); }, 50);
+  }
+  function stopTimer() {
+    if (timerId !== null) { clearInterval(timerId); timerId = null; }
+  }
+
+  function setLoading(on) {
+    loading = on;
+    $('send').textContent = on ? 'Cancel' : 'Send';
+    $('send').classList.toggle('cancel', on);
+    if (on) {
+      $('st-status').textContent = 'Sending\u2026';
+      $('st-status').className = 'badge';
+      $('st-size').textContent = '\u2014';
+      startTimer();
+      $('res-actions').hidden = true;
+      $('res-body').innerHTML = '<div class="placeholder">Sending request\u2026</div>';
+    } else {
+      stopTimer();
+    }
+  }
+
+  function send() {
+    if (!req) { return; }
+    if (loading) { vscode.postMessage({ type: 'cancel' }); return; }
+    setLoading(true);
+    vscode.postMessage({ type: 'send', request: collect() });
+  }
+  function save() {
+    if (req) { vscode.postMessage({ type: 'save', request: collect() }); }
+  }
+  $('send').addEventListener('click', send);
+  $('save').addEventListener('click', save);
+
+  window.addEventListener('keydown', function (e) {
+    var mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key === 'Enter') { e.preventDefault(); send(); }
+    else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+  });
+
+  // ------------------------------------------------------------ response
+  // (highlightJson lives in common.js, shared with the body editor)
+
+  var prettyOn = true;
+
+  function looksJson(res) {
+    return /json/i.test(res.contentType) || /^\s*[\[{]/.test(res.body);
+  }
+
+  /** Pretty / Copy only appear when there is a text response to act on; Pretty only for JSON. */
+  function updateResActions() {
+    var show = resTab === 'response' && !!lastRes && !lastRes.error && !lastRes.isBinary && !!lastRes.body;
+    $('res-actions').hidden = !show;
+    $('pretty').hidden = !(show && looksJson(lastRes));
+  }
+
+  function prettyText(res) {
+    var isJson = /json/i.test(res.contentType) || /^\s*[\[{]/.test(res.body);
+    if (prettyOn && isJson) {
+      try { return { text: JSON.stringify(JSON.parse(res.body), null, 2), json: true }; } catch (e) { /* fall through */ }
+    }
+    return { text: res.body, json: false };
+  }
+
+  function renderResponseBody() {
+    var res = lastRes;
+    var box = $('res-body');
+    if (!res) { return; }
+    if (res.error) { box.innerHTML = '<div class="error">' + esc(res.error) + '</div>'; return; }
+    if (res.imageBase64) {
+      box.innerHTML = '<img class="preview" src="data:' + escAttr(res.contentType) + ';base64,' + res.imageBase64 + '">';
+      return;
+    }
+    if (res.isBinary) {
+      box.innerHTML = '<div class="placeholder">Binary response (' + bytes(res.sizeBytes) + ') \u2014 not displayed.</div>';
+      return;
+    }
+    if (!res.body) { box.innerHTML = '<div class="placeholder">Empty response body.</div>'; return; }
+    var p = prettyText(res);
+    var html = p.json && p.text.length < 500000 ? highlightJson(p.text) : esc(p.text);
+    box.innerHTML = '<pre class="code">' + html + '</pre>';
+  }
+
+  function table(headers, rows) {
+    if (!rows.length) { return '<div class="placeholder">Nothing to show.</div>'; }
+    return '<table class="grid"><tr>' + headers.map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr>' +
+      rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') +
+      '</table>';
+  }
+
+  function showResponse(res, tests) {
+    setLoading(false);
+    lastRes = res;
+
+    var badge = $('st-status');
+    if (res.error) {
+      badge.textContent = 'Error';
+      badge.className = 'badge err';
+    } else {
+      badge.textContent = res.status + ' ' + res.statusText;
+      badge.className = 'badge s' + String(res.status)[0];
+    }
+    $('st-size').textContent = res.error ? '\u2014' : bytes(res.sizeBytes);
+    $('st-time').textContent = res.timeMs ? fmtTime(res.timeMs) : '\u2014';
+
+    renderResponseBody();
+    updateResActions();
+    $('res-headers').innerHTML = table(['Header', 'Value'], res.headers);
+    $('res-cookies').innerHTML = table(['Name', 'Value', 'Attributes'], res.cookies.map(function (c) { return [c.name, c.value, c.attrs]; }));
+
+    var passed = tests.filter(function (t) { return t.passed; }).length;
+    $('results-tab').textContent = tests.length ? 'Results ' + passed + '/' + tests.length : 'Results';
+    $('res-results').innerHTML = tests.length
+      ? tests.map(function (t) {
+          return '<div class="result"><span class="' + (t.passed ? 'ok' : 'bad') + '">' + (t.passed ? '\u2714' : '\u2716') + '</span><span>' +
+            esc(t.label) + (t.message ? ' <span class="muted">\u2014 ' + esc(t.message) + '</span>' : '') + '</span></div>';
+        }).join('')
+      : '<div class="placeholder">No tests. Add some in the Tests tab.</div>';
+  }
+
+  // Pretty is a toggle button; Copy briefly turns into a tick
+  $('pretty').addEventListener('click', function () {
+    prettyOn = !prettyOn;
+    $('pretty').classList.toggle('on', prettyOn);
+    $('pretty').setAttribute('aria-pressed', String(prettyOn));
+    renderResponseBody();
+  });
+
+  var COPY_ICON = $('copy').innerHTML;
+  var TICK_ICON = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg>';
+  var copyTimer = null;
+  $('copy').addEventListener('click', function () {
+    if (lastRes && !lastRes.error) {
+      vscode.postMessage({ type: 'copy', text: prettyText(lastRes).text });
+      $('copy').innerHTML = TICK_ICON;
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(function () { $('copy').innerHTML = COPY_ICON; }, 1200);
+      toast('Copied');
+    }
+  });
+
+  // ------------------------------------------------------------ messages from extension
+  window.addEventListener('message', function (e) {
+    var m = e.data;
+    if (m.type === 'load') {
+      loadRequest(m.request);
+    } else if (m.type === 'response') {
+      showResponse(m.response, m.tests || []);
+    } else if (m.type === 'filePicked') {
+      var cb = picks[m.id];
+      delete picks[m.id];
+      if (cb && m.path) { cb(m.path, m.size); }
+    } else if (m.type === 'saved') {
+      req.name = m.name;
+      toast('Saved');
+    }
+  });
+
+  var reportedRender = false;
+  function loadRequest(r) {
+    req = normalize(r);
+    renderAll();
+    if (!req.url) { $('url').focus(); }
+    // tell the extension the page is drawn (only the first time), so it can log the open time
+    if (!reportedRender) {
+      reportedRender = true;
+      requestAnimationFrame(function () { vscode.postMessage({ type: 'rendered' }); });
+    }
+  }
+
+  // The request is embedded in the page, so it renders at once instead of waiting for a
+  // "ready" -> "load" round trip with the extension. Falls back to the round trip if missing.
+  var initEl = document.getElementById('init-data');
+  var started = false;
+  if (initEl) {
+    try { loadRequest(JSON.parse(initEl.textContent)); started = true; } catch (e) { /* fall back below */ }
+  }
+  if (!started) { vscode.postMessage({ type: 'ready' }); }
+})();
