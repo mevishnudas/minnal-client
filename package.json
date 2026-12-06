@@ -57,11 +57,6 @@
         "icon": "$(new-folder)"
       },
       {
-        "command": "minnal.switchEnvironment",
-        "title": "Minnal: Switch Environment",
-        "icon": "$(symbol-variable)"
-      },
-      {
         "command": "minnal.clearHistory",
         "title": "Minnal: Clear History",
         "icon": "$(clear-all)"
@@ -88,11 +83,7 @@
       },
       {
         "command": "minnal.ctx.environments",
-        "title": "Environments…"
-      },
-      {
-        "command": "minnal.ctx.switchEnvironment",
-        "title": "Switch Environment…"
+        "title": "Environment…"
       },
       {
         "command": "minnal.ctx.rename",
@@ -130,10 +121,6 @@
           "when": "false"
         },
         {
-          "command": "minnal.ctx.switchEnvironment",
-          "when": "false"
-        },
-        {
           "command": "minnal.ctx.rename",
           "when": "false"
         },
@@ -165,11 +152,6 @@
           "command": "minnal.ctx.environments",
           "when": "webviewId == 'minnal.sidebar' && webviewSection == 'collection'",
           "group": "2_env@1"
-        },
-        {
-          "command": "minnal.ctx.switchEnvironment",
-          "when": "webviewId == 'minnal.sidebar' && webviewSection == 'collection'",
-          "group": "2_env@2"
         },
         {
           "command": "minnal.ctx.export",
@@ -207,11 +189,6 @@
           "command": "minnal.newCollection",
           "when": "view == minnal.sidebar",
           "group": "navigation@2"
-        },
-        {
-          "command": "minnal.switchEnvironment",
-          "when": "view == minnal.sidebar",
-          "group": "navigation@3"
         },
         {
           "command": "minnal.import",

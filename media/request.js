@@ -280,13 +280,87 @@
   });
   // JSON bodies are coloured live: the textarea is transparent and a coloured copy sits behind it
   function syncEditorScroll() {
-    var hl = $('body-hl');
-    hl.scrollTop = $('body-raw').scrollTop;
-    hl.scrollLeft = $('body-raw').scrollLeft;
+    var layers = [$('body-hl'), $('body-find')];
+    for (var i = 0; i < layers.length; i++) {
+      layers[i].scrollTop = $('body-raw').scrollTop;
+      layers[i].scrollLeft = $('body-raw').scrollLeft;
+    }
   }
+
+  // Ctrl+F inside the body editor: matches are painted on a copy of the text behind the textarea
+  var findIdx = 0;
+  var findHits = [];
+  function findOpen() { return !$('find-bar').hidden; }
+  function renderFind() {
+    var layer = $('body-find');
+    var q = findOpen() ? $('find-input').value.toLowerCase() : '';
+    var text = $('body-raw').value;
+    findHits = [];
+    if (q) {
+      var lower = text.toLowerCase();
+      for (var at = lower.indexOf(q); at !== -1 && findHits.length < 5000; at = lower.indexOf(q, at + q.length)) {
+        findHits.push(at);
+      }
+    }
+    if (findIdx >= findHits.length) { findIdx = 0; }
+    var html = '';
+    var last = 0;
+    for (var i = 0; i < findHits.length; i++) {
+      html += esc(text.slice(last, findHits[i])) +
+        '<span class="fm' + (i === findIdx ? ' cur' : '') + '">' + esc(text.substr(findHits[i], q.length)) + '</span>';
+      last = findHits[i] + q.length;
+    }
+    layer.innerHTML = q ? html + esc(text.slice(last)) + (text.slice(-1) === '\n' ? ' ' : '') : '';
+    $('find-count').textContent = !q ? '' : findHits.length ? (findIdx + 1) + '/' + findHits.length : 'No results';
+    syncEditorScroll();
+  }
+  function findGo(step) {
+    if (!findHits.length) { return; }
+    findIdx = (findIdx + step + findHits.length) % findHits.length;
+    renderFind();
+    // scroll the editor so the current match is in view
+    var ta = $('body-raw');
+    var text = ta.value;
+    var line = text.slice(0, findHits[findIdx]).split('\n').length - 1;
+    var lh = parseFloat(getComputedStyle(ta).lineHeight) || 22;
+    if (line * lh < ta.scrollTop || (line + 1) * lh > ta.scrollTop + ta.clientHeight) {
+      ta.scrollTop = Math.max(0, line * lh - ta.clientHeight / 2);
+    }
+    var col = findHits[findIdx] - (text.lastIndexOf('\n', findHits[findIdx] - 1) + 1);
+    var cw = lh / 1.5 * 0.6;
+    if (col * cw < ta.scrollLeft || col * cw > ta.scrollLeft + ta.clientWidth - 40) {
+      ta.scrollLeft = Math.max(0, col * cw - ta.clientWidth / 2);
+    }
+    syncEditorScroll();
+  }
+  function findShow() {
+    var ta = $('body-raw');
+    var sel = ta.selectionStart !== ta.selectionEnd ? ta.value.slice(ta.selectionStart, ta.selectionEnd) : '';
+    $('find-bar').hidden = false;
+    if (sel && sel.indexOf('\n') === -1) { $('find-input').value = sel; }
+    $('find-input').focus();
+    $('find-input').select();
+    findIdx = 0;
+    renderFind();
+  }
+  function findHide() {
+    $('find-bar').hidden = true;
+    renderFind();
+    $('body-raw').focus();
+  }
+  $('find-input').addEventListener('input', function () { findIdx = 0; renderFind(); findGo(0); });
+  $('find-input').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); findGo(e.shiftKey ? -1 : 1); }
+    else if (e.key === 'Escape') { e.preventDefault(); findHide(); }
+  });
+  $('find-next').addEventListener('click', function () { findGo(1); });
+  $('find-prev').addEventListener('click', function () { findGo(-1); });
+  $('find-close').addEventListener('click', findHide);
+
   function refreshEditor() {
     var json = req.body.mode === 'json';
     $('body-editor').classList.toggle('plain', !json);
+    renderFind();
     if (!json) { return; }
     var text = $('body-raw').value;
     // a trailing newline needs one more character, or the coloured copy is one line shorter
@@ -442,6 +516,16 @@
     var mod = e.ctrlKey || e.metaKey;
     if (mod && e.key === 'Enter') { e.preventDefault(); send(); }
     else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+    else if (mod && !e.altKey && e.key.toLowerCase() === 'f') {
+      var active = document.activeElement;
+      if (active === $('body-raw') || active === $('find-input')) {
+        e.preventDefault();
+        findShow();
+      } else if ($('res-pane').contains(active) && resTab === 'response' && !$('res-actions').hidden) {
+        e.preventDefault();
+        resFindShow();
+      }
+    }
   });
 
   // ------------------------------------------------------------ response
@@ -468,23 +552,112 @@
     return { text: res.body, json: false };
   }
 
+  // Ctrl+F in the response: matches are wrapped in <span class="fm"> inside the rendered output
+  var rFindIdx = 0;
+  var rFindHits = [];
+  function resFindOpen() { return !$('rfind-bar').hidden; }
+  function resFindMark() {
+    for (var i = 0; i < rFindHits.length; i++) {
+      for (var j = 0; j < rFindHits[i].length; j++) { rFindHits[i][j].classList.toggle('cur', i === rFindIdx); }
+    }
+    $('rfind-count').textContent = !$('rfind-input').value ? '' : rFindHits.length ? (rFindIdx + 1) + '/' + rFindHits.length : 'No results';
+    var cur = rFindHits[rFindIdx];
+    if (cur && cur[0]) { cur[0].scrollIntoView({ block: 'center', inline: 'nearest' }); }
+  }
+  function applyResFind() {
+    rFindHits = [];
+    var pre = $('res-body').querySelector('pre.code');
+    var q = resFindOpen() ? $('rfind-input').value.toLowerCase() : '';
+    if (!pre || !q) { $('rfind-count').textContent = ''; return; }
+    var nodes = [];
+    var full = '';
+    var walker = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      nodes.push({ node: walker.currentNode, start: full.length });
+      full += walker.currentNode.nodeValue;
+    }
+    var lower = full.toLowerCase();
+    var starts = [];
+    for (var at = lower.indexOf(q); at !== -1 && starts.length < 5000; at = lower.indexOf(q, at + q.length)) { starts.push(at); }
+    // wrap from the last match to the first so earlier offsets stay valid
+    var hits = [];
+    for (var i = starts.length - 1; i >= 0; i--) {
+      var from = starts[i];
+      var to = from + q.length;
+      var spans = [];
+      for (var n = nodes.length - 1; n >= 0; n--) {
+        var nd = nodes[n];
+        var len = nd.node.nodeValue.length;
+        if (nd.start >= to || nd.start + len <= from) { continue; }
+        var r = document.createRange();
+        r.setStart(nd.node, Math.max(from - nd.start, 0));
+        r.setEnd(nd.node, Math.min(to - nd.start, len));
+        var span = document.createElement('span');
+        span.className = 'fm';
+        r.surroundContents(span);
+        spans.push(span);
+      }
+      hits[i] = spans;
+    }
+    rFindHits = hits;
+    if (rFindIdx >= rFindHits.length) { rFindIdx = 0; }
+    resFindMark();
+  }
+  function resFindGo(step) {
+    if (!rFindHits.length) { return; }
+    rFindIdx = (rFindIdx + step + rFindHits.length) % rFindHits.length;
+    resFindMark();
+  }
+  function resFindShow() {
+    $('rfind-bar').hidden = false;
+    var sel = String(window.getSelection() || '');
+    if (sel && sel.indexOf('\n') === -1) { $('rfind-input').value = sel; }
+    $('rfind-input').focus();
+    $('rfind-input').select();
+    rFindIdx = 0;
+    renderResponseBody();
+  }
+  function resFindHide() {
+    $('rfind-bar').hidden = true;
+    renderResponseBody();
+    var pre = $('res-body').querySelector('pre.code');
+    (pre || $('res-scroll')).focus();
+  }
+  $('rfind-input').addEventListener('input', function () { rFindIdx = 0; renderResponseBody(); });
+  $('rfind-input').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); resFindGo(e.shiftKey ? -1 : 1); }
+    else if (e.key === 'Escape') { e.preventDefault(); resFindHide(); }
+  });
+  $('rfind-next').addEventListener('click', function () { resFindGo(1); });
+  $('rfind-prev').addEventListener('click', function () { resFindGo(-1); });
+  $('rfind-close').addEventListener('click', resFindHide);
+  // the response is contenteditable only to get a caret; block every edit (typing, paste, cut, drop)
+  $('res-body').addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('[data-act="download"]')) { vscode.postMessage({ type: 'download' }); }
+  });
+  $('res-body').addEventListener('beforeinput', function (e) { e.preventDefault(); });
+
   function renderResponseBody() {
     var res = lastRes;
     var box = $('res-body');
+    $('rfind-count').textContent = '';
     if (!res) { return; }
     if (res.error) { box.innerHTML = '<div class="error">' + esc(res.error) + '</div>'; return; }
     if (res.imageBase64) {
-      box.innerHTML = '<img class="preview" src="data:' + escAttr(res.contentType) + ';base64,' + res.imageBase64 + '">';
+      box.innerHTML = '<img class="preview" src="data:' + escAttr(res.contentType) + ';base64,' + res.imageBase64 + '">' +
+        '<div><button class="secondary small dl-btn" data-act="download">Download ' + esc(res.fileName || 'image') + '</button></div>';
       return;
     }
     if (res.isBinary) {
-      box.innerHTML = '<div class="placeholder">Binary response (' + bytes(res.sizeBytes) + ') \u2014 not displayed.</div>';
+      box.innerHTML = '<div class="placeholder">Binary response (' + bytes(res.sizeBytes) + ') \u2014 not displayed.' +
+        '<br><br><button class="secondary dl-btn" data-act="download">Download ' + esc(res.fileName || 'file') + '</button></div>';
       return;
     }
     if (!res.body) { box.innerHTML = '<div class="placeholder">Empty response body.</div>'; return; }
     var p = prettyText(res);
     var html = p.json && p.text.length < 500000 ? highlightJson(p.text) : esc(p.text);
-    box.innerHTML = '<pre class="code">' + html + '</pre>';
+    box.innerHTML = '<pre class="code" contenteditable="true" spellcheck="false">' + html + '</pre>';
+    applyResFind();
   }
 
   function table(headers, rows) {

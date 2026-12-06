@@ -354,7 +354,6 @@ Setting `minnal.storageLocation`: `"global"` (default) or `"workspace"`.
 | `minnal.newRequest` | Minnal: New Request |
 | `minnal.newCollection` | Minnal: New Collection |
 | `minnal.sendRequest` | Minnal: Send Request |
-| `minnal.switchEnvironment` | Minnal: Switch Environment |
 | `minnal.importCollection` | Minnal: Import Collection |
 | `minnal.exportCollection` | Minnal: Export Collection |
 | `minnal.copyAsCurl` | Minnal: Copy as cURL |

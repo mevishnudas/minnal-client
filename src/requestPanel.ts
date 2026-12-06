@@ -10,6 +10,8 @@ interface PanelState {
   request: SavedRequest;
   collectionId?: string;
   ac?: AbortController;
+  /** Raw bytes of the last binary response, for Download. */
+  download?: { bytes: Buffer; fileName: string };
   disposed: boolean;
   timing?: { clickedAt?: number; t0: number; created: number };
 }
@@ -68,7 +70,15 @@ const SKELETON = `
         </div>
         <div id="body-none" class="placeholder">This request has no body.</div>
         <div id="body-rawbox">
+          <div id="find-bar" hidden>
+            <input id="find-input" type="text" placeholder="Find" spellcheck="false">
+            <span id="find-count" class="muted"></span>
+            <button id="find-prev" class="secondary small" title="Previous (Shift+Enter)">&#8593;</button>
+            <button id="find-next" class="secondary small" title="Next (Enter)">&#8595;</button>
+            <button id="find-close" class="secondary small" title="Close (Esc)">&#10005;</button>
+          </div>
           <div class="code-editor" id="body-editor">
+            <pre id="body-find" aria-hidden="true"></pre>
             <pre id="body-hl" aria-hidden="true"></pre>
             <textarea id="body-raw" spellcheck="false" wrap="off"></textarea>
           </div>
@@ -122,8 +132,15 @@ const SKELETON = `
         </button>
       </div>
     </nav>
-    <div class="pane-body">
+    <div class="pane-body" id="res-scroll" tabindex="0">
       <div class="tabpanel active" data-group="res" data-tab="response">
+        <div id="rfind-bar" class="find-bar" hidden>
+          <input id="rfind-input" type="text" placeholder="Find" spellcheck="false">
+          <span id="rfind-count" class="muted"></span>
+          <button id="rfind-prev" class="secondary small" title="Previous (Shift+Enter)">&#8593;</button>
+          <button id="rfind-next" class="secondary small" title="Next (Enter)">&#8595;</button>
+          <button id="rfind-close" class="secondary small" title="Close (Esc)">&#10005;</button>
+        </div>
         <div id="res-body"><div class="placeholder">Hit <b>Send</b> to get a response.<br><span class="muted">Ctrl+Enter also sends.</span></div></div>
       </div>
       <div class="tabpanel" data-group="res" data-tab="headers"><div id="res-headers"></div></div>
@@ -271,6 +288,9 @@ export class RequestPanels {
         this.post(state, { type: 'filePicked', id: msg.id, path: picked?.[0]?.fsPath, size });
         break;
       }
+      case 'download':
+        await this.download(state);
+        break;
       case 'copy':
         await vscode.env.clipboard.writeText(String(msg.text ?? ''));
         break;
@@ -303,7 +323,28 @@ export class RequestPanels {
     if (!res.error && !this.store.folderOfRequest(req.id)) {
       this.store.addHistory(req, res.status, res.timeMs);
     }
-    this.post(state, { type: 'response', response: res, tests });
+    // raw bytes stay here; the webview only gets a Download button
+    const { bytes, ...view } = res;
+    state.download = bytes ? { bytes, fileName: res.fileName || 'response' } : undefined;
+    this.post(state, { type: 'response', response: view, tests });
+  }
+
+  private async download(state: PanelState): Promise<void> {
+    const d = state.download;
+    if (!d) {
+      return;
+    }
+    const base = vscode.workspace.workspaceFolders?.[0]?.uri ?? vscode.Uri.file(require('os').homedir());
+    const target = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.joinPath(base, d.fileName), saveLabel: 'Download' });
+    if (!target) {
+      return;
+    }
+    try {
+      await vscode.workspace.fs.writeFile(target, d.bytes);
+      vscode.window.showInformationMessage(`Saved ${target.fsPath}`);
+    } catch (e) {
+      vscode.window.showErrorMessage(`Could not save the file: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
 
   /** Asks where to save: any collection or folder, or a new one. Returns its id. */

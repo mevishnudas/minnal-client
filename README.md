@@ -15,7 +15,7 @@
 - **Response:** status, size, a live timer, pretty JSON, headers, cookies, image preview, copy.
 - **Tests:** assertions on status, time, headers, body and JSON values, with a results tab.
 - **Collections:** nested folders to any depth, rename, delete, search, and drag and drop from anywhere to anywhere.
-- **Environments per collection:** `{{variables}}` plus dynamic `{{$guid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`. Right-click a collection and choose **Environments…** to edit them.
+- **One environment per collection:** `{{variables}}` plus dynamic `{{$guid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`. Right-click a collection and choose **Environment…** to edit them.
 - **Activity:** a history of recent requests that are not saved in a collection. Saving a request removes it from Activity.
 
 ## Getting started
@@ -23,7 +23,7 @@
 1. Click the Minnal Client icon in the Activity Bar.
 2. Press **New Request** (`Ctrl+Alt+N`), enter a URL and press **Send**.
 3. Create a collection with the folder button, then save requests into it.
-4. Right-click a collection to add folders, requests and environments.
+4. Right-click a collection to add folders and requests, or edit its environment.
 
 ## Settings
 

@@ -91,6 +91,10 @@ export interface ResponseData {
   isBinary: boolean;
   imageBase64?: string;
   sizeBytes: number;
+  /** Suggested file name for Download (binary and image responses). */
+  fileName?: string;
+  /** Raw bytes, kept on the extension host for Download. Never sent to the webview. */
+  bytes?: Buffer;
   timeMs: number;
   error?: string;
 }

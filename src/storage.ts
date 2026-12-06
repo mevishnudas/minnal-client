@@ -433,18 +433,26 @@ export class Store {
     return this.rootOf(collectionId)?.environments ?? [];
   }
 
-  addEnvironment(collectionId: string): Environment | undefined {
+  /**
+   * A collection has exactly one environment. Returns it, creating an empty one the first time.
+   * If older data holds several, the one that was active (else the first) is the one in use.
+   */
+  environmentOf(collectionId: string): Environment | undefined {
     const col = this.rootOf(collectionId);
     if (!col) {
       return undefined;
     }
     col.environments = col.environments ?? [];
-    const env: Environment = { id: randomUUID(), name: `Environment ${col.environments.length + 1}`, variables: [] };
-    col.environments.push(env);
-    if (!col.activeEnvId) {
+    let env = col.environments.find((e) => e.id === col.activeEnvId) ?? col.environments[0];
+    if (!env) {
+      env = { id: randomUUID(), name: 'Environment', variables: [] };
+      col.environments.push(env);
       col.activeEnvId = env.id;
+      this.save(true);
+    } else if (col.activeEnvId !== env.id) {
+      col.activeEnvId = env.id;
+      this.save(true);
     }
-    this.save();
     return env;
   }
 
@@ -458,33 +466,13 @@ export class Store {
     }
   }
 
-  deleteEnvironment(collectionId: string, id: string): void {
-    const col = this.rootOf(collectionId);
-    if (!col) {
-      return;
-    }
-    col.environments = (col.environments ?? []).filter((e) => e.id !== id);
-    if (col.activeEnvId === id) {
-      col.activeEnvId = undefined;
-    }
-    this.save();
-  }
-
-  setActiveEnvironment(collectionId: string, id: string | undefined): void {
-    const col = this.rootOf(collectionId);
-    if (col) {
-      col.activeEnvId = id;
-      this.save();
-    }
-  }
-
   /**
    * Variables for a request: the active environment of the collection it lives in.
    * `folderId` is the folder / collection holding the request. Unsaved requests have no environment.
    */
   activeVars(folderId: string | undefined): Record<string, string> {
     const col = this.rootOf(folderId);
-    const env = col?.environments?.find((e) => e.id === col.activeEnvId);
+    const env = col?.environments?.find((e) => e.id === col.activeEnvId) ?? col?.environments?.[0];
     const vars: Record<string, string> = {};
     for (const v of env?.variables ?? []) {
       if (v.enabled && v.key) {

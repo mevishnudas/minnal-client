@@ -64,6 +64,43 @@ function errorResponse(message: string, timeMs = 0): ResponseData {
   };
 }
 
+const EXT_BY_TYPE: Record<string, string> = {
+  'application/pdf': '.pdf', 'application/zip': '.zip', 'application/gzip': '.gz', 'application/x-tar': '.tar',
+  'application/octet-stream': '.bin', 'application/msword': '.doc', 'application/vnd.ms-excel': '.xls',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
+  'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'image/bmp': '.bmp',
+  'image/x-icon': '.ico', 'audio/mpeg': '.mp3', 'audio/wav': '.wav', 'video/mp4': '.mp4', 'video/webm': '.webm'
+};
+
+/** File name for a downloaded response: Content-Disposition, else the URL's last segment, else "response". */
+function suggestFileName(disposition: string | null, url: string, contentType: string): string {
+  let name = '';
+  const star = /filename\*\s*=\s*[^']*'[^']*'([^;]+)/i.exec(disposition ?? '');
+  const plain = /filename\s*=\s*("([^"]+)"|[^;]+)/i.exec(disposition ?? '');
+  try {
+    if (star) {
+      name = decodeURIComponent(star[1].trim());
+    } else if (plain) {
+      name = (plain[2] ?? plain[1]).trim();
+    }
+  } catch {
+    name = '';
+  }
+  if (!name) {
+    try {
+      name = decodeURIComponent(new URL(url).pathname.split('/').filter(Boolean).pop() ?? '');
+    } catch {
+      name = '';
+    }
+  }
+  name = path.basename(name).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim() || 'response';
+  if (!path.extname(name)) {
+    name += EXT_BY_TYPE[contentType.split(';')[0].trim().toLowerCase()] ?? '';
+  }
+  return name;
+}
+
 function parseCookie(line: string): Cookie {
   const parts = line.split(';').map((s) => s.trim());
   const [name, ...rest] = parts[0].split('=');
@@ -94,8 +131,8 @@ export async function runRequest(
     if (unresolved.length) {
       return errorResponse(
         `No value for ${unresolved.join(', ')}.\n` +
-          'Variables come from the active environment of the collection this request is saved in. ' +
-          'Save the request in a collection, then add the variable to one of its environments (Env tab) and switch that environment on.'
+          'Variables come from the environment of the collection this request is saved in. ' +
+          'Save the request in a collection, then add the variable to its environment (right-click the collection > Environment…).'
       );
     }
     if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) {
@@ -268,6 +305,8 @@ export async function runRequest(
       isBinary,
       imageBase64,
       sizeBytes: buf.length,
+      fileName: isBinary ? suggestFileName(res.headers.get('content-disposition'), String(url), contentType) : undefined,
+      bytes: isBinary ? buf : undefined,
       timeMs
     };
   } catch (e) {

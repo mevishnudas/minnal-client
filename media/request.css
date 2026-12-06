@@ -149,7 +149,20 @@ body { display: flex; flex-direction: column; }
   caret-color: var(--vscode-editorCursor-foreground, var(--vscode-input-foreground));
   outline: none;
 }
-.code-editor.plain pre { display: none; }
+.code-editor.plain #body-hl { display: none; }
+/* find: a third copy of the text behind the editor, with the matches painted */
+.code-editor #body-find { color: transparent; }
+.code-editor #body-find .fm { background: var(--vscode-editor-findMatchHighlightBackground, rgba(234, 92, 0, 0.33)); }
+.code-editor #body-find .fm.cur { background: var(--vscode-editor-findMatchBackground, #515c6a); outline: 1px solid var(--vscode-editor-findMatchBorder, transparent); }
+#find-bar, .find-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+#find-bar[hidden], .find-bar[hidden] { display: none; }
+#find-bar input, .find-bar input { flex: 1; min-width: 80px; max-width: 280px; }
+#find-count, #rfind-count { min-width: 52px; }
+/* response find: matches are wrapped in spans inside the coloured output */
+#rfind-bar { position: sticky; top: 0; z-index: 2; padding: 4px 0; background: var(--vscode-editor-background); }
+#res-scroll:focus { outline: none; }
+#res-body .fm { background: var(--vscode-editor-findMatchHighlightBackground, rgba(234, 92, 0, 0.33)); }
+#res-body .fm.cur { background: var(--vscode-editor-findMatchBackground, #515c6a); outline: 1px solid var(--vscode-editor-findMatchBorder, transparent); }
 .code-editor.plain textarea { color: var(--vscode-input-foreground); }
 
 /* response */
@@ -204,3 +217,10 @@ table.grid td:first-child { white-space: nowrap; font-weight: 600; }
   transition: opacity 0.2s;
 }
 #toast.show { opacity: 1; }
+
+/* response is a read-only editable region: gives a text cursor and arrow-key navigation, edits are blocked in request.js */
+pre.code[contenteditable] { outline: none; caret-color: var(--vscode-editorCursor-foreground, var(--vscode-foreground)); cursor: text; min-height: 1.5em; }
+
+/* Download button for binary / image responses: coloured text so it stands out */
+button.dl-btn { color: var(--vscode-textLink-foreground, #3794ff); font-weight: 600; }
+button.dl-btn:hover { color: var(--vscode-textLink-activeForeground, #4daafc); }
