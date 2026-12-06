@@ -500,11 +500,26 @@
     }
   }
 
+  // each send has a number; the reply carries it back, so a late reply from a cancelled request is ignored
+  var sendSeq = 0;
+  function cancelRequest() {
+    vscode.postMessage({ type: 'cancel' });
+    sendSeq++; // whatever the host still sends for the old request no longer matches
+    lastRes = null;
+    setLoading(false);
+    $('st-status').textContent = 'Cancelled';
+    $('st-status').className = 'badge err';
+    $('st-size').textContent = '—';
+    $('st-time').textContent = '—';
+    updateResActions();
+    $('res-body').innerHTML = '<div class="placeholder">Request cancelled.</div>';
+  }
   function send() {
     if (!req) { return; }
-    if (loading) { vscode.postMessage({ type: 'cancel' }); return; }
+    if (loading) { cancelRequest(); return; }
     setLoading(true);
-    vscode.postMessage({ type: 'send', request: collect() });
+    sendSeq++;
+    vscode.postMessage({ type: 'send', request: collect(), seq: sendSeq });
   }
   function save() {
     if (req) { vscode.postMessage({ type: 'save', request: collect() }); }
@@ -633,7 +648,8 @@
   $('rfind-close').addEventListener('click', resFindHide);
   // the response is contenteditable only to get a caret; block every edit (typing, paste, cut, drop)
   $('res-body').addEventListener('click', function (e) {
-    if (e.target.closest && e.target.closest('[data-act="download"]')) { vscode.postMessage({ type: 'download' }); }
+    var btn = e.target.closest && e.target.closest('[data-act="download"], [data-act="openEditor"]');
+    if (btn) { vscode.postMessage({ type: btn.dataset.act }); }
   });
   $('res-body').addEventListener('beforeinput', function (e) { e.preventDefault(); });
 
@@ -645,12 +661,15 @@
     if (res.error) { box.innerHTML = '<div class="error">' + esc(res.error) + '</div>'; return; }
     if (res.imageBase64) {
       box.innerHTML = '<img class="preview" src="data:' + escAttr(res.contentType) + ';base64,' + res.imageBase64 + '">' +
-        '<div><button class="secondary small dl-btn" data-act="download">Download ' + esc(res.fileName || 'image') + '</button></div>';
+        '<div class="file-actions"><button class="secondary small dl-btn" data-act="download">Save File</button>' +
+          '<button class="secondary small dl-btn" data-act="openEditor">Open in VS Code</button></div>';
       return;
     }
     if (res.isBinary) {
       box.innerHTML = '<div class="placeholder">Binary response (' + bytes(res.sizeBytes) + ') \u2014 not displayed.' +
-        '<br><br><button class="secondary dl-btn" data-act="download">Download ' + esc(res.fileName || 'file') + '</button></div>';
+        '<br><br><div class="file-actions"><button class="secondary dl-btn" data-act="download">Save File</button>' +
+        '<button class="secondary dl-btn" data-act="openEditor">Open in VS Code</button></div>' +
+        '<div class="muted">' + esc(res.fileName || 'file') + '</div></div>';
       return;
     }
     if (!res.body) { box.innerHTML = '<div class="placeholder">Empty response body.</div>'; return; }
@@ -724,6 +743,7 @@
     if (m.type === 'load') {
       loadRequest(m.request);
     } else if (m.type === 'response') {
+      if (m.seq !== undefined && m.seq !== sendSeq) { return; } // reply to a request that was cancelled or replaced
       showResponse(m.response, m.tests || []);
     } else if (m.type === 'filePicked') {
       var cb = picks[m.id];

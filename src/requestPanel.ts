@@ -245,7 +245,7 @@ export class RequestPanels {
         this.post(state, { type: 'load', request: state.request });
         break;
       case 'send':
-        await this.send(state, msg.request);
+        await this.send(state, msg.request, msg.seq);
         break;
       case 'cancel':
         state.ac?.abort('cancel');
@@ -291,13 +291,16 @@ export class RequestPanels {
       case 'download':
         await this.download(state);
         break;
+      case 'openEditor':
+        await this.openInEditor(state);
+        break;
       case 'copy':
         await vscode.env.clipboard.writeText(String(msg.text ?? ''));
         break;
     }
   }
 
-  private async send(state: PanelState, req: SavedRequest): Promise<void> {
+  private async send(state: PanelState, req: SavedRequest, seq?: number): Promise<void> {
     state.request = req;
     this.retitle(state, req);
     state.ac?.abort('cancel');
@@ -326,7 +329,24 @@ export class RequestPanels {
     // raw bytes stay here; the webview only gets a Download button
     const { bytes, ...view } = res;
     state.download = bytes ? { bytes, fileName: res.fileName || 'response' } : undefined;
-    this.post(state, { type: 'response', response: view, tests });
+    this.post(state, { type: 'response', response: view, tests, seq });
+  }
+
+  /** Writes the response to a temp file and opens it in a VS Code editor tab (images and PDFs get a viewer). */
+  private async openInEditor(state: PanelState): Promise<void> {
+    const d = state.download;
+    if (!d) {
+      return;
+    }
+    try {
+      const dir = vscode.Uri.file(require('path').join(require('os').tmpdir(), 'minnal-client', randomUUID()));
+      await vscode.workspace.fs.createDirectory(dir);
+      const file = vscode.Uri.joinPath(dir, d.fileName);
+      await vscode.workspace.fs.writeFile(file, d.bytes);
+      await vscode.commands.executeCommand('vscode.open', file, { preview: true });
+    } catch (e) {
+      vscode.window.showErrorMessage(`Could not open the file: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
 
   private async download(state: PanelState): Promise<void> {

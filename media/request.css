@@ -224,3 +224,5 @@ pre.code[contenteditable] { outline: none; caret-color: var(--vscode-editorCurso
 /* Download button for binary / image responses: coloured text so it stands out */
 button.dl-btn { color: var(--vscode-textLink-foreground, #3794ff); font-weight: 600; }
 button.dl-btn:hover { color: var(--vscode-textLink-activeForeground, #4daafc); }
+.file-actions { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+.placeholder .file-actions { justify-content: center; }
