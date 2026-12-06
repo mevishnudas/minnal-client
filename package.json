@@ -46,6 +46,9 @@
       { "command": "minnal.newCollection", "title": "Minnal: New Collection", "icon": "$(new-folder)" },
       { "command": "minnal.switchEnvironment", "title": "Minnal: Switch Environment", "icon": "$(symbol-variable)" },
       { "command": "minnal.clearHistory", "title": "Minnal: Clear History", "icon": "$(clear-all)" },
+      { "command": "minnal.exportAll", "title": "Minnal: Export All Collections…" },
+      { "command": "minnal.import", "title": "Minnal: Import Collections…" },
+      { "command": "minnal.ctx.export", "title": "Export Collection…" },
       { "command": "minnal.ctx.newRequest", "title": "New Request" },
       { "command": "minnal.ctx.newFolder", "title": "New Folder" },
       { "command": "minnal.ctx.environments", "title": "Environments…" },
@@ -57,6 +60,7 @@
     ],
     "menus": {
       "commandPalette": [
+        { "command": "minnal.ctx.export", "when": "false" },
         { "command": "minnal.ctx.newRequest", "when": "false" },
         { "command": "minnal.ctx.newFolder", "when": "false" },
         { "command": "minnal.ctx.environments", "when": "false" },
@@ -71,6 +75,7 @@
         { "command": "minnal.ctx.newFolder", "when": "webviewId == 'minnal.sidebar' && (webviewSection == 'collection' || webviewSection == 'folder')", "group": "1_create@2" },
         { "command": "minnal.ctx.environments", "when": "webviewId == 'minnal.sidebar' && webviewSection == 'collection'", "group": "2_env@1" },
         { "command": "minnal.ctx.switchEnvironment", "when": "webviewId == 'minnal.sidebar' && webviewSection == 'collection'", "group": "2_env@2" },
+        { "command": "minnal.ctx.export", "when": "webviewId == 'minnal.sidebar' && webviewSection == 'collection'", "group": "2_env@3" },
         { "command": "minnal.ctx.rename", "when": "webviewId == 'minnal.sidebar' && (webviewSection == 'collection' || webviewSection == 'folder')", "group": "3_edit@1" },
         { "command": "minnal.ctx.delete", "when": "webviewId == 'minnal.sidebar' && (webviewSection == 'collection' || webviewSection == 'folder')", "group": "3_edit@2" },
         { "command": "minnal.ctx.openRequest", "when": "webviewId == 'minnal.sidebar' && webviewSection == 'request'", "group": "1_open@1" },
@@ -80,7 +85,9 @@
         { "command": "minnal.newRequest", "when": "view == minnal.sidebar", "group": "navigation@1" },
         { "command": "minnal.newCollection", "when": "view == minnal.sidebar", "group": "navigation@2" },
         { "command": "minnal.switchEnvironment", "when": "view == minnal.sidebar", "group": "navigation@3" },
-        { "command": "minnal.clearHistory", "when": "view == minnal.sidebar", "group": "overflow@1" }
+        { "command": "minnal.import", "when": "view == minnal.sidebar", "group": "overflow@1" },
+        { "command": "minnal.exportAll", "when": "view == minnal.sidebar", "group": "overflow@2" },
+        { "command": "minnal.clearHistory", "when": "view == minnal.sidebar", "group": "overflow@3" }
       ]
     },
     "keybindings": [

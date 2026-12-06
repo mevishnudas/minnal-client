@@ -307,6 +307,91 @@ export class Store {
     }
   }
 
+  // ---- export / import ----
+
+  /** Collections as a portable JSON document. No ids given = every collection. */
+  exportCollections(ids?: string[]): { minnal: number; exportedAt: string; collections: Collection[] } {
+    const list = ids ? this.data.collections.filter((c) => ids.includes(c.id)) : this.data.collections;
+    return { minnal: 1, exportedAt: new Date().toISOString(), collections: JSON.parse(JSON.stringify(list)) };
+  }
+
+  /**
+   * Merges imported collections into the store. Anything whose id already exists is skipped and
+   * left untouched; new requests, folders, environments and collections are added. Ids are kept,
+   * so importing the same file twice changes nothing the second time.
+   */
+  importCollections(incoming: unknown): { added: number; skipped: number } {
+    const stats = { added: 0, skipped: 0 };
+    const isObj = (x: unknown): x is Record<string, any> => !!x && typeof x === 'object' && !Array.isArray(x);
+
+    const mergeFolder = (target: Folder, src: Folder, root: boolean): void => {
+      for (const r of src.requests ?? []) {
+        if (!isObj(r) || typeof r.id !== 'string') {
+          continue;
+        }
+        if (target.requests.some((x) => x.id === r.id)) {
+          stats.skipped++;
+        } else {
+          target.requests.push(r as SavedRequest);
+          stats.added++;
+        }
+      }
+      for (const f of src.folders ?? []) {
+        if (!isObj(f) || typeof f.id !== 'string') {
+          continue;
+        }
+        const existing = target.folders.find((x) => x.id === f.id);
+        if (existing) {
+          stats.skipped++;
+          mergeFolder(existing, f as Folder, false);
+        } else {
+          this.normalize(f as Folder);
+          target.folders.push(f as Folder);
+          stats.added++;
+        }
+      }
+      if (root) {
+        target.environments = target.environments ?? [];
+        for (const e of src.environments ?? []) {
+          if (!isObj(e) || typeof e.id !== 'string') {
+            continue;
+          }
+          if (target.environments.some((x) => x.id === e.id)) {
+            stats.skipped++;
+          } else {
+            target.environments.push(e as Environment);
+            stats.added++;
+          }
+        }
+        if (!target.activeEnvId && src.activeEnvId && target.environments.some((e) => e.id === src.activeEnvId)) {
+          target.activeEnvId = src.activeEnvId;
+        }
+      }
+    };
+
+    for (const c of Array.isArray(incoming) ? incoming : []) {
+      if (!isObj(c) || typeof c.id !== 'string' || typeof c.name !== 'string') {
+        continue;
+      }
+      const existing = this.data.collections.find((x) => x.id === c.id);
+      if (existing) {
+        stats.skipped++;
+        mergeFolder(existing, c as Folder, true);
+      } else {
+        const col = c as Folder;
+        this.normalize(col);
+        col.environments = col.environments ?? [];
+        this.data.collections.push(col);
+        stats.added++;
+      }
+    }
+    if (stats.added) {
+      this.pruneSavedFromHistory();
+      this.save();
+    }
+    return stats;
+  }
+
   // ---- history ----
   addHistory(req: SavedRequest, status?: number, timeMs?: number): void {
     const limit = vscode.workspace.getConfiguration('minnal').get<number>('historyLimit', 200);
