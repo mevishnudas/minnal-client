@@ -6,6 +6,8 @@
 - **Fully local.** No account, no telemetry, no backend. The only network calls are the requests you send.
 - **Light.** Plain TypeScript and plain JavaScript webviews, no framework, no bundler.
 
+![Minnal Client](screenshots/screenshot01.png)
+
 ## Features
 
 - **Requests:** all common methods, query params, headers, auth (Basic, Bearer, API Key), and bodies: JSON, XML, text, form-urlencoded, multipart form (with file uploads) and binary.
