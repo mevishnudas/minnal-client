@@ -91,6 +91,8 @@ export interface ResponseData {
   isBinary: boolean;
   imageBase64?: string;
   sizeBytes: number;
+  /** Final URL after redirects; the HTML preview resolves relative image paths against it. */
+  url?: string;
   /** Suggested file name for Download (binary and image responses). */
   fileName?: string;
   /** Raw bytes, kept on the extension host for Download. Never sent to the webview. */

@@ -126,6 +126,121 @@ function highlightJson(text) {
   );
 }
 
+// ------------------------------------------------------------ HTML / XML
+var MARKUP_TOKEN = /<!--[\s\S]*?(?:-->|$)|<![^>]*>?|<\?[\s\S]*?(?:\?>|$)|<\/?[a-zA-Z][^\s\/>]*(?:"[^"]*"|'[^']*'|[^'">])*>/g;
+var VOID_TAGS = /^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i;
+// content shown as is: script/style are re-indented as a block, pre/textarea kept exactly
+var RAW_TAGS = /^(script|style|pre|textarea)$/i;
+// opening the key tag ends an open tag from its list
+var AUTO_CLOSE = {
+  li: ['li'], p: ['p'], option: ['option'], tr: ['tr', 'td', 'th'],
+  td: ['td', 'th'], th: ['td', 'th'], dt: ['dt', 'dd'], dd: ['dt', 'dd']
+};
+
+function tagName(tag) {
+  var m = /^<\/?([^\s\/>]+)/.exec(tag);
+  return m ? m[1].toLowerCase() : '';
+}
+
+/**
+ * Splits markup into tokens: { t: 'tag' | 'close' | 'other' | 'text' | 'raw', s, name }.
+ * For HTML, the body of script/style/pre/textarea comes back as one 'raw' token.
+ */
+function markupTokens(src, xml) {
+  var out = [];
+  var last = 0;
+  var m;
+  MARKUP_TOKEN.lastIndex = 0;
+  while ((m = MARKUP_TOKEN.exec(src))) {
+    if (m.index > last) { out.push({ t: 'text', s: src.slice(last, m.index) }); }
+    var s = m[0];
+    last = MARKUP_TOKEN.lastIndex;
+    if (s.charAt(1) === '/') { out.push({ t: 'close', s: s, name: tagName(s) }); continue; }
+    if (s.charAt(1) === '!' || s.charAt(1) === '?') { out.push({ t: 'other', s: s }); continue; }
+    var name = tagName(s);
+    out.push({ t: 'tag', s: s, name: name, selfClose: /\/>$/.test(s) || (!xml && VOID_TAGS.test(name)) });
+    if (!xml && RAW_TAGS.test(name) && !/\/>$/.test(s)) {
+      var end = src.toLowerCase().indexOf('</' + name, last);
+      if (end === -1) { end = src.length; }
+      if (end > last) { out.push({ t: 'raw', s: src.slice(last, end), name: name }); }
+      MARKUP_TOKEN.lastIndex = last = end;
+    }
+    if (s === '') { MARKUP_TOKEN.lastIndex++; }
+  }
+  if (last < src.length) { out.push({ t: 'text', s: src.slice(last) }); }
+  return out;
+}
+
+/** Re-indents HTML (or XML): one tag per line, short text-only elements kept on one line. */
+function formatMarkup(src, xml) {
+  var toks = markupTokens(src, xml);
+  var lines = [];
+  var stack = [];
+  function pad() { return '  '.repeat(stack.length); }
+  for (var i = 0; i < toks.length; i++) {
+    var k = toks[i];
+    if (k.t === 'text') {
+      var text = k.s.replace(/\s+/g, ' ').trim();
+      if (text) { lines.push(pad() + text); }
+    } else if (k.t === 'other') {
+      lines.push(pad() + k.s.trim());
+    } else if (k.t === 'raw') {
+      if (k.name === 'pre' || k.name === 'textarea') {
+        lines[lines.length - 1] += k.s; // kept byte for byte, the close tag follows on the same line
+        if (toks[i + 1] && toks[i + 1].t === 'close' && toks[i + 1].name === k.name) {
+          lines[lines.length - 1] += toks[i + 1].s;
+          stack.pop();
+          i++;
+        }
+        continue;
+      }
+      var body = k.s.replace(/^\s*\n|\s+$/g, '').split('\n');
+      var min = Infinity;
+      body.forEach(function (l) { if (l.trim()) { min = Math.min(min, /^[ \t]*/.exec(l)[0].length); } });
+      body.forEach(function (l) { lines.push(l.trim() ? pad() + l.slice(min === Infinity ? 0 : min) : ''); });
+    } else if (k.t === 'tag') {
+      // HTML lets <li>, <p>, <td> … go unclosed: a new one closes the previous sibling
+      var top = stack[stack.length - 1];
+      if (!xml && top && AUTO_CLOSE[k.name] && AUTO_CLOSE[k.name].indexOf(top) !== -1) { stack.pop(); }
+      // <b>short text</b> stays on one line
+      var n1 = toks[i + 1], n2 = toks[i + 2];
+      if (!k.selfClose && n1 && n2 && n1.t === 'text' && n2.t === 'close' && n2.name === k.name && n1.s.trim().length <= 80 && n1.s.indexOf('\n') === -1) {
+        lines.push(pad() + k.s + n1.s.replace(/\s+/g, ' ').trim() + n2.s);
+        i += 2;
+        continue;
+      }
+      if (!k.selfClose && n1 && n1.t === 'close' && n1.name === k.name) {
+        lines.push(pad() + k.s + n1.s);
+        i += 1;
+        continue;
+      }
+      lines.push(pad() + k.s);
+      if (!k.selfClose) { stack.push(k.name); }
+    } else if (k.t === 'close') {
+      var at = stack.lastIndexOf(k.name);
+      if (at !== -1) { stack.length = at; } // also closes tags left open inside it (<li>, <p> …)
+      lines.push(pad() + k.s);
+    }
+  }
+  return lines.join('\n');
+}
+
+/** Returns HTML with markup coloured: tags, attribute names, values and comments. */
+function highlightMarkup(src, xml) {
+  return markupTokens(src, xml).map(function (k) {
+    if (k.t === 'text' || k.t === 'raw') { return esc(k.s); }
+    if (k.t === 'other') { return '<span class="' + (/^<!--/.test(k.s) ? 'h-com' : 'j-lit') + '">' + esc(k.s) + '</span>'; }
+    if (k.t === 'close') { return '<span class="j-lit">' + esc(k.s) + '</span>'; }
+    var m = /^(<[^\s\/>]+)([\s\S]*?)(\/?>)$/.exec(k.s);
+    if (!m) { return esc(k.s); }
+    var attrs = esc(m[2]).replace(/([^\s=]+)(\s*=\s*)?("[^"]*"|'[^']*'|[^\s"']+)?/g, function (all, name, eq, val) {
+      if (!eq) { return '<span class="j-key">' + name + '</span>'; }
+      return '<span class="j-key">' + name + '</span>' + eq + (val ? '<span class="j-str">' + val + '</span>' : '');
+    });
+    return '<span class="j-lit">' + esc(m[1]) + '</span>' + attrs + '<span class="j-lit">' + esc(m[3]) + '</span>';
+  }).join('');
+}
+
 /** Drops the empty trailing rows that kvTable keeps around for typing. */
 function cleanRows(rows) {
   return rows

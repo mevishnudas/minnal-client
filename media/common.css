@@ -27,6 +27,9 @@ body.vscode-light, body.vscode-high-contrast-light {
 .j-num { color: var(--j-num); }
 .j-lit { color: var(--j-lit); }
 .j-var { color: var(--j-var); font-weight: 600; }
+/* HTML/XML comments; tags, attributes and values reuse the JSON colours */
+.h-com { color: #6a9955; }
+body.vscode-light .h-com, body.vscode-high-contrast-light .h-com { color: #008000; }
 
 * { box-sizing: border-box; }
 

@@ -97,6 +97,26 @@ body { display: flex; flex-direction: column; }
 .tabs .icon-btn.on { border-color: var(--vscode-inputOption-activeBorder, transparent); color: var(--vscode-inputOption-activeForeground, var(--vscode-foreground)); }
 .icon-btn svg { display: block; flex: none; }
 
+/* Preview | Code switch for HTML responses */
+.seg { display: inline-flex; margin-right: 6px; border: 1px solid var(--vscode-panel-border); border-radius: 4px; overflow: hidden; }
+.seg[hidden] { display: none; }
+.tabs .seg button {
+  height: 22px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+}
+.tabs .seg button:hover { color: var(--vscode-foreground); background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.25)); }
+.tabs .seg button.on {
+  background: var(--vscode-inputOption-activeBackground, rgba(0, 127, 212, 0.35));
+  color: var(--vscode-inputOption-activeForeground, var(--vscode-foreground));
+}
+/* the page is drawn on white, the way a browser would show it */
+iframe.html-preview { display: block; width: 100%; min-height: 200px; border: 1px solid var(--vscode-panel-border); background: #fff; }
+
 /* one compact line above the body: Content-Type hint on the left, Format on the right */
 .body-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 24px; margin: 0 0 6px; }
 .body-head .hint { margin: 0; flex: 1; min-width: 0; }

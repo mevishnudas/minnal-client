@@ -20,6 +20,7 @@
     document.querySelectorAll('.tabpanel[data-group="' + group + '"]').forEach(function (p) {
       p.classList.toggle('active', p.dataset.tab === tab);
     });
+    if (group === 'res' && tab === 'response') { sizePreview(); }
   }
   document.querySelectorAll('nav.tabs[data-group]').forEach(function (nav) {
     nav.addEventListener('click', function (e) {
@@ -552,19 +553,73 @@
     return /json/i.test(res.contentType) || /^\s*[\[{]/.test(res.body);
   }
 
-  /** Pretty / Copy only appear when there is a text response to act on; Pretty only for JSON. */
+  function looksHtml(res) {
+    return /html/i.test(res.contentType || '') || /^\s*(<!doctype\s+html|<html[\s>])/i.test(res.body || '');
+  }
+
+  // HTML responses can be shown as a page ("preview") or as raw text ("code"); the choice is kept for later responses
+  var htmlView = 'preview';
+  function showingPreview(res) { return htmlView === 'preview' && looksHtml(res); }
+
+  /** Pretty / Copy only appear when there is a text response to act on; Pretty only for JSON, Preview/Code only for HTML. */
   function updateResActions() {
     var show = resTab === 'response' && !!lastRes && !lastRes.error && !lastRes.isBinary && !!lastRes.body;
     $('res-actions').hidden = !show;
-    $('pretty').hidden = !(show && looksJson(lastRes));
+    // Pretty: JSON, XML, and HTML while showing its code
+    $('pretty').hidden = !(show && (looksHtml(lastRes) ? htmlView === 'code' : looksJson(lastRes) || looksXml(lastRes)));
+    $('html-view').hidden = !(show && looksHtml(lastRes));
+    var btns = $('html-view').querySelectorAll('button');
+    for (var i = 0; i < btns.length; i++) {
+      var on = btns[i].dataset.view === htmlView;
+      btns[i].classList.toggle('on', on);
+      btns[i].setAttribute('aria-pressed', String(on));
+    }
   }
 
+  $('html-view').addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('button[data-view]');
+    if (!b || b.dataset.view === htmlView) { return; }
+    htmlView = b.dataset.view;
+    renderResponseBody();
+    updateResActions();
+  });
+
+  /** Adds <base href> so relative image paths in the preview resolve against the response URL. */
+  function withBase(html, url) {
+    if (!url || !/^https?:/i.test(url) || /<base[\s>]/i.test(html)) { return html; }
+    var tag = '<base href="' + escAttr(url) + '">';
+    return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, function (m) { return m + tag; }) : tag + html;
+  }
+
+  /** Makes the preview fill the visible response area. */
+  function sizePreview() {
+    var f = $('res-body').querySelector('iframe.html-preview');
+    if (!f) { return; }
+    var scroll = $('res-scroll');
+    var top = f.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop;
+    f.style.height = Math.max(200, scroll.clientHeight - top - 12) + 'px';
+  }
+  if (window.ResizeObserver) { new ResizeObserver(sizePreview).observe($('res-scroll')); }
+
+  function looksXml(res) {
+    return !looksHtml(res) && (/xml/i.test(res.contentType || '') || /^\s*<\?xml/i.test(res.body || ''));
+  }
+
+  /** Text to show and copy: beautified when Pretty is on. kind says how to colour it. */
   function prettyText(res) {
+    if (looksHtml(res) || looksXml(res)) {
+      var xml = looksXml(res);
+      var text = res.body;
+      if (prettyOn && text.length < 2000000) {
+        try { text = formatMarkup(text, xml); } catch (e) { text = res.body; }
+      }
+      return { text: text, kind: xml ? 'xml' : 'html' };
+    }
     var isJson = /json/i.test(res.contentType) || /^\s*[\[{]/.test(res.body);
     if (prettyOn && isJson) {
-      try { return { text: JSON.stringify(JSON.parse(res.body), null, 2), json: true }; } catch (e) { /* fall through */ }
+      try { return { text: JSON.stringify(JSON.parse(res.body), null, 2), kind: 'json' }; } catch (e) { /* fall through */ }
     }
-    return { text: res.body, json: false };
+    return { text: res.body, kind: '' };
   }
 
   // Ctrl+F in the response: matches are wrapped in <span class="fm"> inside the rendered output
@@ -624,6 +679,8 @@
     resFindMark();
   }
   function resFindShow() {
+    // find works on the text, so leave the page preview for the raw HTML
+    if (lastRes && showingPreview(lastRes)) { htmlView = 'code'; updateResActions(); }
     $('rfind-bar').hidden = false;
     var sel = String(window.getSelection() || '');
     if (sel && sel.indexOf('\n') === -1) { $('rfind-input').value = sel; }
@@ -673,8 +730,24 @@
       return;
     }
     if (!res.body) { box.innerHTML = '<div class="placeholder">Empty response body.</div>'; return; }
+    if (showingPreview(res)) {
+      // sandboxed with no permissions: no scripts, forms or popups. The page inherits this webview's CSP,
+      // so it cannot load anything from the network either (inline styles still apply).
+      var frame = document.createElement('iframe');
+      frame.className = 'html-preview';
+      frame.setAttribute('sandbox', '');
+      frame.setAttribute('title', 'HTML preview');
+      frame.srcdoc = withBase(res.body, res.url);
+      box.innerHTML = '';
+      box.appendChild(frame);
+      sizePreview();
+      return;
+    }
     var p = prettyText(res);
-    var html = p.json && p.text.length < 500000 ? highlightJson(p.text) : esc(p.text);
+    var small = p.text.length < 500000;
+    var html = !small || !p.kind ? esc(p.text)
+      : p.kind === 'json' ? highlightJson(p.text)
+      : highlightMarkup(p.text, p.kind === 'xml');
     box.innerHTML = '<pre class="code" contenteditable="true" spellcheck="false">' + html + '</pre>';
     applyResFind();
   }

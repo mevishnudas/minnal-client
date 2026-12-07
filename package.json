@@ -2,7 +2,7 @@
   "name": "minnal-client",
   "displayName": "Minnal Client",
   "description": "A fast, free, fully local REST API client for VS Code.",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "publisher": "minnal-client",
   "icon": "media/icon.png",
   "license": "MIT",

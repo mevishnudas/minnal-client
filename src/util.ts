@@ -8,6 +8,8 @@ interface HtmlOptions {
   styles: string[];
   scripts: string[];
   body: string;
+  /** Let the page show http(s) images: needed by the HTML response preview. */
+  remoteImages?: boolean;
 }
 
 // media files are read from disk once and kept in memory
@@ -42,7 +44,7 @@ export function webviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri, o
   const nonce = randomBytes(16).toString('hex');
   const csp = [
     `default-src 'none'`,
-    `img-src ${webview.cspSource} data:`,
+    `img-src ${webview.cspSource} data:${o.remoteImages ? ' https: http:' : ''}`,
     `style-src ${webview.cspSource} 'unsafe-inline'`,
     `script-src 'nonce-${nonce}'`
   ].join('; ');

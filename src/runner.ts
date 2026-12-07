@@ -305,6 +305,7 @@ export async function runRequest(
       isBinary,
       imageBase64,
       sizeBytes: buf.length,
+      url: res.url || String(url),
       fileName: isBinary ? suggestFileName(res.headers.get('content-disposition'), String(url), contentType) : undefined,
       bytes: isBinary ? buf : undefined,
       timeMs

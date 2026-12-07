@@ -23,7 +23,7 @@ Free, fully local REST API client for VS Code. Full feature list and data models
 
 ## Rules
 - Fully local. No telemetry, no backend, no network calls except the requests the user sends. Everything is free, no paid tiers or limits.
-- The webview never makes network calls. It posts messages to the extension host, which runs the request.
+- The webview never makes network calls. It posts messages to the extension host, which runs the request. One exception: the HTML response Preview (a no-permission sandboxed iframe) may load http(s) images (`remoteImages` in the request panel's CSP). Scripts, styles, fonts and frames stay blocked.
 - Webviews are plain scripts (no modules, no `import`). Keep a strict CSP: scripts come from `media/` with a nonce, no inline handlers.
 - Escape all user text with `esc()` / `escAttr()` before putting it into `innerHTML`.
 - Data model: a top-level `Folder` is a "collection"; folders nest (`requests[]` + `folders[]`). Form body rows are one `body.form` list; rows with `type: 'file'` are shown in the Files section.

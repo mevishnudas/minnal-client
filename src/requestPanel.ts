@@ -124,6 +124,10 @@ const SKELETON = `
       <button data-tab="cookies">Cookies</button>
       <button data-tab="results" id="results-tab">Results</button>
       <div class="res-actions" id="res-actions" hidden>
+        <div class="seg" id="html-view" role="group" aria-label="HTML view" hidden>
+          <button data-view="preview" title="Show the HTML as a web page">Preview</button>
+          <button data-view="code" title="Show the raw HTML">Code</button>
+        </div>
         <button id="pretty" class="icon-btn on" title="Pretty print" aria-label="Pretty print" aria-pressed="true">
           <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5c-1.5 0-2 .7-2 2v2c0 1-.6 1.5-1.5 1.5.9 0 1.5.5 1.5 1.5v2c0 1.3.5 2 2 2M10 2.5c1.5 0 2 .7 2 2v2c0 1 .6 1.5 1.5 1.5-.9 0-1.5.5-1.5 1.5v2c0 1.3-.5 2-2 2"/></svg>
         </button>
@@ -199,6 +203,7 @@ export class RequestPanels {
       title: 'Minnal Request',
       styles: ['common.css', 'request.css'],
       scripts: ['common.js', 'request.js'],
+      remoteImages: true, // images in the HTML response preview
       // embedded as inert JSON data (not executed, so the CSP allows it); "<" is escaped so it can't close the tag
       body:
         SKELETON +
