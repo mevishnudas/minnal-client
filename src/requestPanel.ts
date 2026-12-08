@@ -318,7 +318,7 @@ export class RequestPanels {
     const res = await runRequest(
       req,
       vars,
-      { timeoutMs: cfg.get<number>('requestTimeout', 30000), followRedirects: cfg.get<boolean>('followRedirects', true) },
+      { timeoutMs: cfg.get<number>('requestTimeout', 900000), followRedirects: cfg.get<boolean>('followRedirects', true) },
       ac.signal
     );
     if (state.disposed || state.ac !== ac) {

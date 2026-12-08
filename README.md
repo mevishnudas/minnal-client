@@ -29,7 +29,7 @@
 
 | Setting | Default | Description |
 |---|---|---|
-| `minnal.requestTimeout` | `30000` | Request timeout in milliseconds. |
+| `minnal.requestTimeout` | `900000` (15 min) | Request timeout in milliseconds. |
 | `minnal.followRedirects` | `true` | Follow HTTP redirects automatically. |
 | `minnal.historyLimit` | `200` | Maximum requests kept in Activity. |
 

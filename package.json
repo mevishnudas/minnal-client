@@ -2,7 +2,7 @@
   "name": "minnal-client",
   "displayName": "Minnal Client",
   "description": "A fast, free, fully local REST API client for VS Code.",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "publisher": "minnal-client",
   "icon": "media/icon.png",
   "license": "MIT",
@@ -219,7 +219,7 @@
       "properties": {
         "minnal.requestTimeout": {
           "type": "number",
-          "default": 30000,
+          "default": 900000,
           "description": "Request timeout in milliseconds."
         },
         "minnal.followRedirects": {

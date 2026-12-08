@@ -368,7 +368,7 @@ Setting `minnal.storageLocation`: `"global"` (default) or `"workspace"`.
 
 | Setting | Type | Default | Description |
 |---|---|---|---|
-| `minnal.requestTimeout` | number | `30000` | Timeout in ms |
+| `minnal.requestTimeout` | number | `900000` (15 min) | Timeout in ms |
 | `minnal.followRedirects` | boolean | `true` | Follow HTTP redirects |
 | `minnal.sslVerification` | boolean | `true` | Verify TLS certificates |
 | `minnal.proxy` | string | `""` | HTTP(S) proxy URL |
