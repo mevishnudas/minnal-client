@@ -69,6 +69,9 @@ const EXT_BY_TYPE: Record<string, string> = {
   'application/octet-stream': '.bin', 'application/msword': '.doc', 'application/vnd.ms-excel': '.xls',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
+  'application/json': '.json', 'text/csv': '.csv', 'text/plain': '.txt', 'text/html': '.html', 'application/xml': '.xml',
+  'text/xml': '.xml', 'application/vnd.ms-powerpoint': '.ppt',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': '.pptx',
   'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'image/bmp': '.bmp',
   'image/x-icon': '.ico', 'audio/mpeg': '.mp3', 'audio/wav': '.wav', 'video/mp4': '.mp4', 'video/webm': '.webm'
 };
@@ -262,20 +265,60 @@ export async function runRequest(
   const t0 = performance.now();
 
   try {
-    const res = await fetch(url, {
-      method: req.method,
-      headers,
-      body,
-      redirect: opts.followRedirects ? 'follow' : 'manual',
-      signal: ac.signal
-    } as any);
+    // redirects are followed by hand so each hop can be shown (e.g. an expired session sending you to a login page)
+    const follow = req.followRedirects ?? opts.followRedirects;
+    const redirects: { status: number; from: string; to: string }[] = [];
+    let curUrl = String(url);
+    let curMethod: string = req.method;
+    let curBody = body;
+    let res: Response;
+    for (;;) {
+      res = await fetch(curUrl, { method: curMethod, headers, body: curBody, redirect: 'manual', signal: ac.signal } as any);
+      const loc = res.headers.get('location');
+      if (!follow || !loc || ![301, 302, 303, 307, 308].includes(res.status)) {
+        break;
+      }
+      if (redirects.length >= 20) {
+        return errorResponse('Too many redirects (more than 20).', Math.round(performance.now() - t0));
+      }
+      const next = new URL(loc, curUrl).toString();
+      redirects.push({ status: res.status, from: curUrl, to: next });
+      await res.arrayBuffer().catch(() => undefined); // drain the redirect body
+      if (res.status === 303 || ((res.status === 301 || res.status === 302) && curMethod !== 'GET' && curMethod !== 'HEAD')) {
+        curMethod = curMethod === 'HEAD' ? 'HEAD' : 'GET'; // browsers switch to GET and drop the body
+        curBody = undefined;
+        headers.delete('content-type');
+        headers.delete('content-length');
+      }
+      if (new URL(next).origin !== new URL(curUrl).origin) {
+        headers.delete('authorization'); // never hand credentials to another site
+        headers.delete('cookie');
+      }
+      curUrl = next;
+    }
 
     const buf = Buffer.from(await res.arrayBuffer());
     const timeMs = Math.round(performance.now() - t0);
 
     const contentType = res.headers.get('content-type') ?? '';
-    const textual = /^text\/|json|xml|javascript|x-www-form-urlencoded|html|svg|csv|yaml/i.test(contentType);
+    const disposition = res.headers.get('content-disposition') ?? '';
+    // office files (xlsx, docx...) have "xml" in their type, so match xml only as application/xml, text/xml or +xml
+    const knownBinary =
+      /officedocument|ms-excel|msword|ms-powerpoint|opendocument|pdf|zip|gzip|x-tar|x-7z|rar|octet-stream|^audio\/|^video\/|^font\/|font-|protobuf|msgpack|wasm/i.test(
+        contentType
+      );
+    const textual = /^text\/|json|[/+]xml|javascript|x-www-form-urlencoded|html|svg|csv|yaml/i.test(contentType);
     const isImage = /^image\//i.test(contentType) && !/svg/i.test(contentType);
+    const isAttachment = /^\s*attachment/i.test(disposition) && !textual;
+
+    let validUtf8 = true;
+    if (!textual && !knownBinary && !isImage) {
+      try {
+        new TextDecoder('utf-8', { fatal: true }).decode(buf.subarray(0, 65536));
+      } catch {
+        validUtf8 = false;
+      }
+    }
 
     let text = '';
     let isBinary = false;
@@ -283,7 +326,9 @@ export async function runRequest(
     if (isImage) {
       isBinary = true;
       imageBase64 = buf.toString('base64');
-    } else if (textual || !buf.subarray(0, 1024).includes(0)) {
+    } else if (knownBinary || isAttachment) {
+      isBinary = true;
+    } else if (textual || (validUtf8 && !buf.subarray(0, 8192).includes(0))) {
       text = buf.toString('utf8');
     } else {
       isBinary = true;
@@ -305,9 +350,11 @@ export async function runRequest(
       isBinary,
       imageBase64,
       sizeBytes: buf.length,
-      url: res.url || String(url),
-      fileName: isBinary ? suggestFileName(res.headers.get('content-disposition'), String(url), contentType) : undefined,
-      bytes: isBinary ? buf : undefined,
+      url: curUrl,
+      redirects: redirects.length ? redirects : undefined,
+      // raw bytes are kept for every response so any of them can be saved as a file
+      fileName: suggestFileName(disposition, String(url), contentType),
+      bytes: buf,
       timeMs
     };
   } catch (e) {

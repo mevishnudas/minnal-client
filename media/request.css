@@ -246,3 +246,23 @@ button.dl-btn { color: var(--vscode-textLink-foreground, #3794ff); font-weight: 
 button.dl-btn:hover { color: var(--vscode-textLink-activeForeground, #4daafc); }
 .file-actions { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
 .placeholder .file-actions { justify-content: center; }
+.inline-check { display: flex; gap: 6px; align-items: center; margin-top: 12px; cursor: pointer; }
+#st-redirect { max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* collapsible JSON: line numbers, then the fold arrow, in a gutter on the left */
+pre.code.foldable { padding-left: 62px; position: relative; }
+.n { display: inline-block; width: 0; user-select: none; }
+.n::before {
+  content: attr(data-n); position: absolute; left: 0; width: 34px; text-align: right;
+  color: var(--vscode-editorLineNumber-foreground, var(--vscode-descriptionForeground));
+}
+.caret { display: inline-block; width: 0; user-select: none; cursor: pointer; }
+.caret::before {
+  content: '\25BE'; position: absolute; left: 38px; width: 18px; text-align: center; line-height: 1.2; border-radius: 3px;
+  font-size: 16px; color: var(--vscode-foreground); opacity: 0.85;
+}
+.blk.collapsed > .caret::before { content: '\25B8'; }
+.caret:hover::before { opacity: 1; background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.25)); }
+.blk > .dots { display: none; color: var(--vscode-descriptionForeground); padding: 0 3px; }
+.blk.collapsed > .dots { display: inline; }
+.blk.collapsed > .fb { display: none; }

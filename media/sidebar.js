@@ -255,7 +255,8 @@
           '" data-id="' + escAttr(r.id) + '" title="' + escAttr(r.url) + '"' +
           ' data-vscode-context="' + escAttr(JSON.stringify({ webviewSection: 'request', id: r.id, folderId: f.id, preventDefaultContextMenuItems: true })) + '">' +
           methodBadge(r.method) + '<span class="label">' + hl(reqLabel(r)) + '</span>' +
-          '<span class="actions">' + actionBtn('del-req', escAttr(r.id), 'Delete request', 'trash', ' data-col="' + id + '"') + '</span></div>';
+          '<span class="actions">' + actionBtn('rename-req', escAttr(r.id), 'Rename request', 'pencil', ' data-col="' + id + '"') +
+          actionBtn('del-req', escAttr(r.id), 'Delete request', 'trash', ' data-col="' + id + '"') + '</span></div>';
       });
       html += '</div>';
     }
@@ -325,6 +326,7 @@
       case 'rename-folder': send({ type: 'renameFolder', id: id }); break;
       case 'del-folder': send({ type: 'deleteFolder', id: id }); break;
       case 'open-req': send({ type: 'open', kind: 'request', id: id, collectionId: el.dataset.col }); break;
+      case 'rename-req': e.stopPropagation(); send({ type: 'renameRequest', id: id, collectionId: el.dataset.col }); break;
       case 'del-req': e.stopPropagation(); send({ type: 'deleteRequest', id: id, collectionId: el.dataset.col }); break;
     }
   });

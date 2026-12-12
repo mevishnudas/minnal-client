@@ -42,7 +42,9 @@ const SKELETON = `
       </div>
       <div class="tabpanel" data-group="req" data-tab="headers">
         <div class="section-title">Headers</div>
-        <div id="headers"></div>      </div>
+        <div id="headers"></div>
+        <label class="inline-check"><input type="checkbox" id="follow-redirects" checked><span>Follow redirects (shows the final page, e.g. the login page when logged out)</span></label>
+      </div>
       <div class="tabpanel" data-group="req" data-tab="auth">
         <div class="section-title">Authorization</div>
         <select id="auth-type">
@@ -117,6 +119,7 @@ const SKELETON = `
       <span>Status: <b id="st-status" class="badge">—</b></span>
       <span>Size: <b id="st-size">—</b></span>
       <span>Time: <b id="st-time">—</b></span>
+      <span id="st-redirect" hidden></span>
     </div>
     <nav class="tabs" data-group="res">
       <button data-tab="response" class="active">Response</button>
@@ -128,11 +131,18 @@ const SKELETON = `
           <button data-view="preview" title="Show the HTML as a web page">Preview</button>
           <button data-view="code" title="Show the raw HTML">Code</button>
         </div>
+        <div class="seg" id="json-fold" role="group" aria-label="JSON folding" hidden>
+          <button id="fold-all" title="Collapse all blocks">Collapse</button>
+          <button id="unfold-all" title="Expand all blocks">Expand</button>
+        </div>
         <button id="pretty" class="icon-btn on" title="Pretty print" aria-label="Pretty print" aria-pressed="true">
           <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5c-1.5 0-2 .7-2 2v2c0 1-.6 1.5-1.5 1.5.9 0 1.5.5 1.5 1.5v2c0 1.3.5 2 2 2M10 2.5c1.5 0 2 .7 2 2v2c0 1 .6 1.5 1.5 1.5-.9 0-1.5.5-1.5 1.5v2c0 1.3-.5 2-2 2"/></svg>
         </button>
         <button id="copy" class="icon-btn" title="Copy response" aria-label="Copy response">
           <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.3"/><path d="M10.5 5.5V3.8a1.3 1.3 0 0 0-1.3-1.3H3.8a1.3 1.3 0 0 0-1.3 1.3v5.4a1.3 1.3 0 0 0 1.3 1.3h1.7"/></svg>
+        </button>
+        <button id="save-file" class="icon-btn" title="Save response as a file" aria-label="Save response as a file">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.8 7.5 8 10.7l3.2-3.2M3 13h10"/></svg>
         </button>
       </div>
     </nav>
@@ -177,6 +187,16 @@ export class RequestPanels {
       auth: { type: 'none', username: '', password: '', token: '', keyName: '', keyValue: '', keyIn: 'header' },
       tests: []
     };
+  }
+
+  /** A saved request was renamed from the sidebar: update its open tab (title and the editor's copy of the name). */
+  renamed(req: SavedRequest): void {
+    const state = this.panels.get(req.id);
+    if (state) {
+      state.request.name = req.name;
+      this.retitle(state, { method: state.request.method, url: state.request.url, name: req.name });
+      this.post(state, { type: 'renamed', name: req.name });
+    }
   }
 
   /** `clickedAt` (ms epoch, from the sidebar) lets the timing log show where the delay is. */

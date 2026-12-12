@@ -45,6 +45,8 @@ export interface SavedRequest {
   body: Body;
   auth: Auth;
   tests: Assertion[];
+  /** Per request override of the minnal.followRedirects setting. Unset = follow the setting. */
+  followRedirects?: boolean;
 }
 
 /** A folder holds requests and further folders. A top-level folder is a "collection" (e.g. a project). */
@@ -93,6 +95,8 @@ export interface ResponseData {
   sizeBytes: number;
   /** Final URL after redirects; the HTML preview resolves relative image paths against it. */
   url?: string;
+  /** Redirects that were followed to reach this response, in order. */
+  redirects?: { status: number; from: string; to: string }[];
   /** Suggested file name for Download (binary and image responses). */
   fileName?: string;
   /** Raw bytes, kept on the extension host for Download. Never sent to the webview. */

@@ -100,6 +100,20 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         }
         break;
       }
+      case 'renameRequest': {
+        const folder = this.store.findFolder(msg.collectionId);
+        const r = folder?.requests.find((x) => x.id === msg.id);
+        if (r) {
+          const name = await vscode.window.showInputBox({ prompt: 'Rename request', value: r.name || r.url });
+          if (name?.trim()) {
+            const updated = this.store.renameRequest(r.id, name.trim());
+            if (updated) {
+              this.panels.renamed(updated);
+            }
+          }
+        }
+        break;
+      }
       case 'deleteFolder': {
         const f = this.store.findFolder(msg.id);
         if (f && (await this.confirm(`Delete "${f.name}" and everything inside it?`))) {

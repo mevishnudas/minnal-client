@@ -299,6 +299,16 @@ export class Store {
     this.save();
   }
 
+  /** Renames a saved request. Returns the updated request, or undefined if it isn't saved. */
+  renameRequest(requestId: string, name: string): SavedRequest | undefined {
+    const r = this.findRequestParent(requestId)?.requests.find((x) => x.id === requestId);
+    if (r) {
+      r.name = name;
+      this.save();
+    }
+    return r;
+  }
+
   deleteRequest(collectionId: string, requestId: string): void {
     const col = this.findFolder(collectionId);
     if (col) {

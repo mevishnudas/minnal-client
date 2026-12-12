@@ -448,6 +448,7 @@
     $('method').value = req.method;
     colorMethod();
     $('url').value = req.url;
+    $('follow-redirects').checked = req.followRedirects !== false;
     var hasQuery = req.url.indexOf('?') >= 0;
     if (hasQuery) { syncFromUrl(); } else { kvTable($('params'), req.params, rebuildUrl, { key: 'Parameter', value: 'Value' }); }
     kvTable($('headers'), req.headers, renderCtHint, headerTableOptions);
@@ -466,6 +467,7 @@
     }, 300);
   }
 
+  $('follow-redirects').addEventListener('change', function () { req.followRedirects = $('follow-redirects').checked; });
   $('method').addEventListener('change', function () { req.method = $('method').value; colorMethod(); sendMeta(); });
   $('url').addEventListener('input', function () { req.url = $('url').value; syncFromUrl(); sendMeta(); });
 
@@ -568,6 +570,7 @@
     // Pretty: JSON, XML, and HTML while showing its code
     $('pretty').hidden = !(show && (looksHtml(lastRes) ? htmlView === 'code' : looksJson(lastRes) || looksXml(lastRes)));
     $('html-view').hidden = !(show && looksHtml(lastRes));
+    $('json-fold').hidden = !(show && prettyOn && !looksHtml(lastRes) && !looksXml(lastRes) && !!$('res-body').querySelector('.blk'));
     var btns = $('html-view').querySelectorAll('button');
     for (var i = 0; i < btns.length; i++) {
       var on = btns[i].dataset.view === htmlView;
@@ -639,6 +642,7 @@
     var pre = $('res-body').querySelector('pre.code');
     var q = resFindOpen() ? $('rfind-input').value.toLowerCase() : '';
     if (!pre || !q) { $('rfind-count').textContent = ''; return; }
+    if (pre.querySelector('.blk.collapsed')) { setFolds(false); } // matches inside collapsed blocks would be invisible
     var nodes = [];
     var full = '';
     var walker = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
@@ -700,15 +704,55 @@
     if (e.key === 'Enter') { e.preventDefault(); resFindGo(e.shiftKey ? -1 : 1); }
     else if (e.key === 'Escape') { e.preventDefault(); resFindHide(); }
   });
+  $('save-file').addEventListener('click', function () { vscode.postMessage({ type: 'download' }); });
   $('rfind-next').addEventListener('click', function () { resFindGo(1); });
   $('rfind-prev').addEventListener('click', function () { resFindGo(-1); });
   $('rfind-close').addEventListener('click', resFindHide);
   // the response is contenteditable only to get a caret; block every edit (typing, paste, cut, drop)
   $('res-body').addEventListener('click', function (e) {
+    var caret = e.target.closest && e.target.closest('[data-fold]');
+    if (caret) { caret.parentNode.classList.toggle('collapsed'); return; }
     var btn = e.target.closest && e.target.closest('[data-act="download"], [data-act="openEditor"]');
     if (btn) { vscode.postMessage({ type: btn.dataset.act }); }
   });
   $('res-body').addEventListener('beforeinput', function (e) { e.preventDefault(); });
+
+  /**
+   * Pretty-printed JSON as highlighted HTML where every { ... } / [ ... ] block can be collapsed.
+   * Block = a line ending in { or [ up to its closing line; the text stays continuous so copy and find still work.
+   */
+  function foldableJson(text) {
+    var lines = text.split('\n');
+    var out = '';
+    var depth = 0;
+    var blocks = 0;
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      var t = line.replace(/^\s+/, '');
+      var indent = line.slice(0, line.length - t.length);
+      var nl = i < lines.length - 1 ? '\n' : '';
+      var num = '<span class="n" data-n="' + (i + 1) + '"></span>'; // line number, drawn in the gutter by CSS
+      if (/^[\]}]/.test(t) && depth > 0) {
+        depth--;
+        out += num + indent + '</span><span class="dots">…</span>' + highlightJson(t) + '</span>' + nl;
+      } else if (/[\[{]$/.test(t)) {
+        depth++;
+        blocks++;
+        out += num + indent + '<span class="blk"><span class="caret" data-fold contenteditable="false"></span>' + highlightJson(t) + '<span class="fb">\n';
+      } else {
+        out += num + indent + highlightJson(t) + nl;
+      }
+    }
+    return depth === 0 && blocks > 0 ? out : null;
+  }
+
+  /** Collapse every block below the top level, or expand them all. */
+  function setFolds(collapse) {
+    var blks = $('res-body').querySelectorAll('.blk');
+    for (var i = 0; i < blks.length; i++) {
+      blks[i].classList.toggle('collapsed', collapse && i > 0);
+    }
+  }
 
   function renderResponseBody() {
     var res = lastRes;
@@ -745,10 +789,11 @@
     }
     var p = prettyText(res);
     var small = p.text.length < 500000;
-    var html = !small || !p.kind ? esc(p.text)
+    var folded = small && p.kind === 'json' && prettyOn ? foldableJson(p.text) : null;
+    var html = folded || (!small || !p.kind ? esc(p.text)
       : p.kind === 'json' ? highlightJson(p.text)
-      : highlightMarkup(p.text, p.kind === 'xml');
-    box.innerHTML = '<pre class="code" contenteditable="true" spellcheck="false">' + html + '</pre>';
+      : highlightMarkup(p.text, p.kind === 'xml'));
+    box.innerHTML = '<pre class="code' + (folded ? ' foldable' : '') + '" contenteditable="true" spellcheck="false">' + html + '</pre>';
     applyResFind();
   }
 
@@ -773,6 +818,14 @@
     }
     $('st-size').textContent = res.error ? '\u2014' : bytes(res.sizeBytes);
     $('st-time').textContent = res.timeMs ? fmtTime(res.timeMs) : '\u2014';
+    var rd = $('st-redirect');
+    if (res.redirects && res.redirects.length) {
+      rd.hidden = false;
+      rd.innerHTML = 'Redirected ' + res.redirects.length + '\u00d7 \u2192 <b>' + esc(res.url || '') + '</b>';
+      rd.title = res.redirects.map(function (h) { return h.status + '  ' + h.from + '  \u2192  ' + h.to; }).join('\n');
+    } else {
+      rd.hidden = true;
+    }
 
     renderResponseBody();
     updateResActions();
@@ -789,12 +842,16 @@
       : '<div class="placeholder">No tests. Add some in the Tests tab.</div>';
   }
 
+  $('fold-all').addEventListener('click', function () { setFolds(true); });
+  $('unfold-all').addEventListener('click', function () { setFolds(false); });
+
   // Pretty is a toggle button; Copy briefly turns into a tick
   $('pretty').addEventListener('click', function () {
     prettyOn = !prettyOn;
     $('pretty').classList.toggle('on', prettyOn);
     $('pretty').setAttribute('aria-pressed', String(prettyOn));
     renderResponseBody();
+    updateResActions();
   });
 
   var COPY_ICON = $('copy').innerHTML;
@@ -822,6 +879,8 @@
       var cb = picks[m.id];
       delete picks[m.id];
       if (cb && m.path) { cb(m.path, m.size); }
+    } else if (m.type === 'renamed') {
+      req.name = m.name;
     } else if (m.type === 'saved') {
       req.name = m.name;
       toast('Saved');

@@ -43,6 +43,9 @@ export function activate(ctx: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('minnal.ctx.openRequest', (c: { id: string; folderId: string }) =>
       sidebar.handle({ type: 'open', kind: 'request', id: c.id, collectionId: c.folderId })
     ),
+    vscode.commands.registerCommand('minnal.ctx.renameRequest', (c: { id: string; folderId: string }) =>
+      sidebar.handle({ type: 'renameRequest', id: c.id, collectionId: c.folderId })
+    ),
     vscode.commands.registerCommand('minnal.ctx.deleteRequest', (c: { id: string; folderId: string }) =>
       sidebar.handle({ type: 'deleteRequest', id: c.id, collectionId: c.folderId })
     ),

@@ -98,8 +98,12 @@
         "title": "Open"
       },
       {
+        "command": "minnal.ctx.renameRequest",
+        "title": "Rename"
+      },
+      {
         "command": "minnal.ctx.deleteRequest",
-        "title": "Delete Request"
+        "title": "Delete"
       }
     ],
     "menus": {
@@ -130,6 +134,10 @@
         },
         {
           "command": "minnal.ctx.openRequest",
+          "when": "false"
+        },
+        {
+          "command": "minnal.ctx.renameRequest",
           "when": "false"
         },
         {
@@ -174,9 +182,14 @@
           "group": "1_open@1"
         },
         {
-          "command": "minnal.ctx.deleteRequest",
+          "command": "minnal.ctx.renameRequest",
           "when": "webviewId == 'minnal.sidebar' && webviewSection == 'request'",
           "group": "3_edit@1"
+        },
+        {
+          "command": "minnal.ctx.deleteRequest",
+          "when": "webviewId == 'minnal.sidebar' && webviewSection == 'request'",
+          "group": "3_edit@2"
         }
       ],
       "view/title": [
